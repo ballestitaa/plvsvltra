@@ -1,0 +1,402 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-app: #09090b;
+  --bg-sidebar: #111114;
+  --bg-surface: #16161a;
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-primary: #f4f4f5;
+  --accent-primary-fg: #09090b;
+  --accent-claude: #d97757;
+  --accent-gemini: #38bdf8;
+  --accent-gemini-alt: #818cf8;
+  --hero-grad-from: #ffffff;
+  --hero-grad-via: #e4e4e7;
+  --hero-grad-to: #9ca3af;
+  --aura-a: rgba(217, 119, 87, 0.11);
+  --aura-b: rgba(56, 189, 248, 0.09);
+  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-ui: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius-card: 0.875rem;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+}
+
+body {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss03";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  transition:
+    background-color 0.22s ease,
+    color 0.22s ease;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+::selection {
+  background: rgba(128, 128, 128, 0.26);
+  color: var(--text-primary);
+}
+
+:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 2px;
+}
+
+/* Adaptación semántica automática para temas claros (Lucentum Light) */
+[data-color-scheme="light"] .text-white,
+[data-color-scheme="light"] .text-zinc-50,
+[data-color-scheme="light"] .text-zinc-100,
+[data-color-scheme="light"] .text-zinc-200 {
+  color: var(--text-primary) !important;
+}
+
+[data-color-scheme="light"] .text-zinc-300,
+[data-color-scheme="light"] .text-zinc-400 {
+  color: var(--text-secondary) !important;
+}
+
+[data-color-scheme="light"] .text-zinc-500,
+[data-color-scheme="light"] .text-zinc-600,
+[data-color-scheme="light"] .text-zinc-700 {
+  color: var(--text-muted) !important;
+}
+
+[data-color-scheme="light"] .bg-white\/\[0\.015\],
+[data-color-scheme="light"] .bg-white\/\[0\.02\],
+[data-color-scheme="light"] .bg-white\/\[0\.025\],
+[data-color-scheme="light"] .bg-white\/\[0\.03\],
+[data-color-scheme="light"] .bg-white\/\[0\.035\],
+[data-color-scheme="light"] .bg-white\/\[0\.04\] {
+  background-color: rgba(24, 24, 27, 0.04) !important;
+}
+
+[data-color-scheme="light"] .bg-white\/\[0\.05\],
+[data-color-scheme="light"] .bg-white\/\[0\.055\],
+[data-color-scheme="light"] .bg-white\/\[0\.06\],
+[data-color-scheme="light"] .bg-white\/\[0\.065\],
+[data-color-scheme="light"] .bg-white\/\[0\.07\],
+[data-color-scheme="light"] .bg-white\/\[0\.08\] {
+  background-color: rgba(24, 24, 27, 0.075) !important;
+}
+
+[data-color-scheme="light"] .hover\:bg-white\/\[0\.04\]:hover,
+[data-color-scheme="light"] .hover\:bg-white\/\[0\.05\]:hover,
+[data-color-scheme="light"] .hover\:bg-white\/\[0\.055\]:hover,
+[data-color-scheme="light"] .hover\:bg-white\/\[0\.06\]:hover {
+  background-color: rgba(24, 24, 27, 0.065) !important;
+}
+
+/* Estética sutil de resplandor CRT en Phosphor Terminal */
+[data-theme="phosphor-terminal"] .hero-display-title {
+  text-shadow: 0 0 24px rgba(57, 255, 136, 0.28);
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40;
+    border-radius: calc(var(--radius-card) * 0.6);
+    color: var(--text-secondary);
+  }
+  .btn:hover:not(:disabled) {
+    background-color: rgba(128, 128, 128, 0.1);
+    color: var(--text-primary);
+  }
+  .btn-outline {
+    border: 1px solid var(--border-subtle);
+    background-color: rgba(128, 128, 128, 0.04);
+    color: var(--text-primary);
+  }
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background-color: rgba(128, 128, 128, 0.09);
+  }
+  .btn-primary {
+    background-color: var(--accent-primary) !important;
+    color: var(--accent-primary-fg) !important;
+  }
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  .btn-danger {
+    @apply border border-red-500/25 bg-red-500/10 text-red-400 hover:bg-red-500/20;
+  }
+  .field {
+    @apply w-full px-3 py-1.5 text-[12.5px] outline-none transition-colors duration-150;
+    border-radius: calc(var(--radius-card) * 0.65);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+  }
+  .field::placeholder {
+    color: var(--text-muted);
+  }
+  .field:focus {
+    border-color: var(--border-strong);
+  }
+  .label {
+    @apply mb-1.5 block text-[11px] font-medium tracking-wide;
+    color: var(--text-muted);
+  }
+}
+
+/* Shimmer editorial sutil estilo Magic UI para el wordmark */
+.brand-shimmer {
+  background-image: linear-gradient(
+    110deg,
+    var(--hero-grad-from) 0%,
+    var(--hero-grad-via) 42%,
+    var(--accent-primary) 50%,
+    var(--hero-grad-to) 58%,
+    var(--hero-grad-from) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Titular display metálico del Hero Empty State */
+.hero-display-title {
+  font-family: var(--font-display);
+  background-image: linear-gradient(
+    180deg,
+    var(--hero-grad-from) 0%,
+    var(--hero-grad-via) 52%,
+    var(--hero-grad-to) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Border Beam de 1px puro alrededor de la barra de prompt durante un LiveTurn */
+.border-beam-mask {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  overflow: hidden;
+}
+
+.border-beam-rotor {
+  position: absolute;
+  inset: -120%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 285deg,
+    var(--border-strong) 320deg,
+    var(--accent-primary) 344deg,
+    var(--border-strong) 356deg,
+    transparent 360deg
+  );
+  animation: beamSpin 3.6s linear infinite;
+}
+
+.border-beam-rotor-claude {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 275deg,
+    color-mix(in srgb, var(--accent-claude) 45%, transparent) 315deg,
+    #fbbf24 340deg,
+    var(--accent-claude) 356deg,
+    transparent 360deg
+  );
+}
+
+.border-beam-rotor-gemini {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 275deg,
+    color-mix(in srgb, var(--accent-gemini) 45%, transparent) 315deg,
+    #bae6fd 340deg,
+    var(--accent-gemini-alt) 356deg,
+    transparent 360deg
+  );
+}
+
+/* Markdown editorial de las respuestas */
+.md {
+  @apply text-[14.5px] leading-[1.74];
+  color: var(--text-primary);
+  opacity: 0.92;
+  overflow-wrap: anywhere;
+}
+.md > *:first-child {
+  margin-top: 0;
+}
+.md > *:last-child {
+  margin-bottom: 0;
+}
+.md p {
+  @apply my-3;
+}
+.md strong {
+  @apply font-semibold;
+  color: var(--text-primary);
+}
+.md em {
+  color: var(--text-secondary);
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  @apply mb-2.5 mt-6 font-semibold tracking-tight;
+  color: var(--text-primary);
+}
+.md h1 {
+  @apply text-[19px] leading-snug;
+}
+.md h2 {
+  @apply text-[16px] leading-snug;
+}
+.md h3,
+.md h4 {
+  @apply text-[14.5px] leading-snug;
+}
+.md ul {
+  @apply my-3 list-disc pl-5;
+}
+.md ol {
+  @apply my-3 list-decimal pl-5;
+}
+.md li {
+  @apply my-1 pl-0.5;
+}
+.md li > p {
+  @apply my-1;
+}
+.md a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.15s ease;
+}
+.md a:hover {
+  text-decoration-color: var(--text-primary);
+}
+.md blockquote {
+  @apply my-3.5 pl-3.5;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+.md hr {
+  @apply my-6 border-line;
+}
+.md table {
+  @apply my-4 block w-full overflow-x-auto border-collapse text-[12.5px];
+}
+.md th,
+.md td {
+  @apply border-b border-line px-3 py-2 text-left;
+}
+.md th {
+  @apply font-medium;
+  color: var(--text-primary);
+}
+.md :not(pre) > code {
+  @apply rounded-[5px] border border-line bg-panel px-1.5 py-[1px] font-mono text-[12.5px];
+  color: var(--text-primary);
+}
+
+/* Caja de prompt: sin contorno gris al enfocar */
+.prompt-input,
+.prompt-input:focus,
+.prompt-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Titular PlvsVltra: cada letra es un bloque para reaccionar al cursor */
+.hero-letter {
+  display: inline-block;
+  font-family: var(--font-display);
+  background-image: linear-gradient(
+    180deg,
+    var(--hero-grad-from) 0%,
+    var(--hero-grad-via) 52%,
+    var(--hero-grad-to) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  will-change: transform, filter;
+}
+.hero-letter.is-hot {
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent-primary) 55%, transparent));
+}
+
+/* Skeleton de carga: brillo que recorre el placeholder */
+.skeleton-shimmer {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.04) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-sweep {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+/* Aro cónico giratorio del botón de enviar (siempre animado, sin depender de WebGL) */
+.metal-spin {
+  background: conic-gradient(from 0deg, rgba(255, 255, 255, 0) 0%, #d97757 18%, #4285f4 38%, #ffffff 55%, #9b72cb 72%, rgba(255, 255, 255, 0) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  filter: blur(0.4px) drop-shadow(0 0 4px rgba(155, 114, 203, 0.55));
+  animation: metal-spin 2.6s linear infinite;
+}
+
+@keyframes metal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
