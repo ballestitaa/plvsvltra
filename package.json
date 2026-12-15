@@ -1,0 +1,33 @@
+{
+  "name": "plvsvltra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PlvsVltra: orquestador local de Claude Code y Google Antigravity con router y memoria compartida.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "workspaces": [
+    "db",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "predev": "npm run build -w @plvsvltra/db",
+    "dev": "concurrently -n server,web -c cyan,magenta \"npm run dev -w @plvsvltra/server\" \"npm run dev -w @plvsvltra/web\"",
+    "build": "npm run build -w @plvsvltra/db && npm run build -w @plvsvltra/server && npm run build -w @plvsvltra/web",
+    "typecheck": "tsc -b && npm run typecheck -w @plvsvltra/web",
+    "test:db": "npm run test -w @plvsvltra/db",
+    "desktop:prepare": "node scripts/prepare-desktop.mjs",
+    "desktop:build": "node scripts/prepare-desktop.mjs && tauri build",
+    "desktop:exe": "node scripts/prepare-desktop.mjs && tauri build --no-bundle",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^22.10.0",
+    "concurrently": "^9.1.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

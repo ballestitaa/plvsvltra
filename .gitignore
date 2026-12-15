@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.local
+
+# Datos locales de PlvsVltra (base de datos SQLite)
+data/
+
+# Memoria compartida generada dentro de cada proyecto gestionado
+.plvsvltra/
+
+# Escritorio (Tauri): artefactos generados
+src-tauri/target/
+src-tauri/resources/
+src-tauri/binaries/
+src-tauri/gen/
