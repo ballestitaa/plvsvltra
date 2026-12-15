@@ -10,6 +10,8 @@
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-local-003B57?logo=sqlite&logoColor=white)
 ![Local](https://img.shields.io/badge/100%25-local-8b5cf6)
+[![CI](https://github.com/ballestitaa/plvsvltra/actions/workflows/ci.yml/badge.svg)](https://github.com/ballestitaa/plvsvltra/actions/workflows/ci.yml)
+![License](https://img.shields.io/badge/license-MIT-green)
 
 </div>
 
@@ -122,3 +124,11 @@ npm run typecheck
 - [`FRONTEND_HANDOFF.md`](FRONTEND_HANDOFF.md): contrato técnico entre `web/` y `server/`.
 - [`DESKTOP.md`](DESKTOP.md): notas del empaquetado de escritorio.
 
+## 🤝 Contribuir
+
+Lee [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues y PRs bienvenidos.
+
+## 🙏 Créditos y licencia
+
+- Código bajo licencia [MIT](LICENSE).
+- Los fondos ASCII de `web/src/lib/ascii/` usan código de [bas3line](https://github.com/bas3line), también MIT (ver su [licencia](web/src/lib/ascii/LICENSE)).
