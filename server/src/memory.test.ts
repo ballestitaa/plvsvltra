@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { MemoryService, parseEntries, parseOps } from "./memory.js";
+import { makeTempDir } from "./testUtils.js";
+
+const long = "x".repeat(500);
+
+test("parseOps ignora basura y valida campos", () => {
+  assert.deepEqual(parseOps("no es json"), []);
+  const ops = parseOps('ruido {"ops":[{"title":"A","text":"t","core":true},{"text":"sin título"},{"id":"m2","delete":true}]} fin');
+  assert.equal(ops.length, 2);
+  assert.equal(ops[0]?.core, true);
+  assert.equal(ops[1]?.remove, true);
+});
+
+test("extrae, sobrescribe por id, y global solo si se pide expresamente", async () => {
+  const data = makeTempDir();
+  const proj = makeTempDir();
+  let reply = '{"ops":[{"title":"Auth","text":"JWT en cookie","scope":"global"}]}';
+  const mem = new MemoryService(data, async () => reply);
+
+  await mem.afterTurn({ projectPath: proj, prompt: long, answer: long, status: "done" });
+  let p = parseEntries(await readFile(mem.projectFile(proj), "utf8"));
+  assert.equal(p[0]?.title, "¿Global? Auth"); // sin petición explícita se queda en el proyecto
+
+  reply = '{"ops":[{"id":"m1","title":"Auth","text":"cambiado"}]}';
+  await mem.afterTurn({ projectPath: proj, prompt: long, answer: long, status: "done" });
+  p = parseEntries(await readFile(mem.projectFile(proj), "utf8"));
+  assert.equal(p.length, 1); // sobrescrito, no duplicado
+  assert.equal(p[0]?.text, "cambiado");
+
+  reply = '{"ops":[{"title":"Idioma","text":"responder en español","scope":"global"}]}';
+  await mem.afterTurn({ projectPath: proj, prompt: "recuerda: siempre en español", answer: "ok", status: "done" });
+  assert.equal(parseEntries(await readFile(mem.globalFile(), "utf8"))[0]?.id, "g1");
+});
+
+test("turno trivial no llama al modelo; assemble pasa a núcleo + índice al superar el presupuesto", async () => {
+  const data = makeTempDir();
+  const proj = makeTempDir();
+  let calls = 0;
+  const mem = new MemoryService(data, async () => (calls++, '{"ops":[]}'));
+  await mem.afterTurn({ projectPath: proj, prompt: "hola", answer: "hola", status: "done" });
+  assert.equal(calls, 0);
+
+  const big = Array.from({ length: 30 }, (_, i) => `## m${i + 1} · Tema ${i + 1}${i === 0 ? " [núcleo]" : ""}\n${"y".repeat(300)}\n`).join("\n");
+  const { writeFile, mkdir } = await import("node:fs/promises");
+  await mkdir(`${proj}/.plvsvltra`, { recursive: true });
+  await writeFile(mem.projectFile(proj), big);
+  const out = await mem.assemble(proj);
+  assert.match(out, /- m5: Tema 5\n?$|- m5: Tema 5/);
+  assert.ok(!out.includes("y".repeat(300).repeat(2)));
+  assert.ok(out.includes("núcleo"));
+});

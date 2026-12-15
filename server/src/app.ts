@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import type { AgentId, ThreadMode } from "@plvsvltra/db";
 import { CatalogService } from "./catalog.js";
 import { ContextBridge } from "./contextBridge.js";
+import { MemoryService } from "./memory.js";
 import { errorMessage, HttpError } from "./errors.js";
 import { addWorktree, isGitRepo, removeWorktree, snapshot } from "./git.js";
 import { runHealthcheck, type HealthReport } from "./health.js";
@@ -74,6 +75,7 @@ export function buildApp(options: AppOptions): BuiltApp {
   const turns = new TurnManager({
     store,
     bridge,
+    memory: new MemoryService(dataDir, cliClassifier),
     router,
     resolveBinary,
     killGraceMs: options.killGraceMs,
