@@ -2,7 +2,9 @@
 
 # ✦ PlvsVltra ✦
 
-**Orquestador local de `claude` y `agy` con router inteligente y memoria compartida por proyecto.**
+### Orquestador local de `claude` y `agy`, con router inteligente y memoria compartida por proyecto
+
+*Un solo sitio para hablar con Claude Code y Google Antigravity, sin que pierdan el hilo entre sesiones.*
 
 ![Node](https://img.shields.io/badge/Node-%E2%89%A5%2020.11-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
@@ -13,6 +15,8 @@
 [![CI](https://github.com/ballestitaa/plvsvltra/actions/workflows/ci.yml/badge.svg)](https://github.com/ballestitaa/plvsvltra/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
+[Qué hace](#-qué-hace) · [Arquitectura](#%EF%B8%8F-arquitectura) · [Puesta en marcha](#-puesta-en-marcha) · [Seguridad](#%EF%B8%8F-seguridad) · [Docs](#-documentación)
+
 </div>
 
 ---
@@ -21,12 +25,14 @@
 
 | | |
 |---|---|
-| 🧭 **Router** | Elige entre Claude y Gemini (vía `agy`) según el prompt. Usa Ollama en local; si no responde, cae a un agente de fallback. |
-| 🪐 **Memoria compartida** | Cada proyecto guarda su estado en `.plvsvltra/SUMMARY.md` y `state.json`, para que los agentes retomen el hilo. |
+| 🧭 **Router** | Elige entre Claude y Gemini según el prompt. El clasificador puede ser **Haiku** (vía `claude`) o **Ollama** en local. Si falla, cae al agente de fallback. |
+| 🪐 **Memoria compartida** | Cada proyecto guarda su estado en `.plvsvltra/SUMMARY.md` y `state.json`, y una memoria global para todos. Claude y Gemini la leen en cada turno. |
 | ⚡ **Streaming real** | La salida de los CLI llega a la interfaz por SSE, con el mismo parser para ambos motores. |
-| 🔐 **Sin credenciales** | Nunca lee ni guarda tokens, cookies o sesiones de los CLI. |
+| 📎 **Archivos en el chat** | Los enlaces a archivos del proyecto abren el archivo real con la app del sistema. Los ejecutables están bloqueados. |
+| 📊 **Cuota en vivo** | Consulta `/usage` de cada CLI y muestra cuánto te queda, con el coste por turno si lo activas. |
+| 🌐 **Idioma** | Inglés por defecto, con español a un clic en el asistente inicial o en Ajustes. |
 | 🖥️ **Escritorio** | Empaquetado con Tauri 2: doble clic y ventana propia. |
-| 🎨 **Interfaz** | React + Tailwind, fondos ASCII animados y temas. |
+| 🎨 **Interfaz** | React + Tailwind, zoom pensado para 1080p, temas y fondos ASCII animados. |
 
 ## 🏗️ Arquitectura
 
@@ -35,7 +41,8 @@ flowchart LR
     U([👤 Usuario]) --> UI[🎨 web/<br/>React + Vite]
     UI -- HTTP + SSE --> API[⚙️ server/<br/>Fastify · 127.0.0.1:4317]
     API --> R{🧭 RouterService}
-    R -- consulta --> OL[(🦙 Ollama<br/>qwen3:4b)]
+    R -- clasifica --> HK[[🟣 Haiku<br/>claude CLI]]
+    R -- clasifica --> OL[(🦙 Ollama<br/>qwen3:4b)]
     R -- Claude --> CL[[claude CLI]]
     R -- Gemini / fallback --> AG[[agy CLI]]
     API --> CTX[🪐 ContextBridge]
@@ -69,8 +76,8 @@ sequenceDiagram
 ```
 plvsvltra/
 ├── db/            Esquema SQLite y tipos compartidos   (better-sqlite3)
-├── server/        API Fastify: runners, router, contexto, SSE
-├── web/           Interfaz React + Tailwind + fondos ASCII
+├── server/        API Fastify: runners, router, contexto, memoria, SSE
+├── web/           Interfaz React + Tailwind + fondos ASCII + i18n (es / en)
 ├── src-tauri/     Shell de escritorio (Rust + Tauri 2)
 ├── desktop-stub/  Página de arranque para el empaquetado
 └── scripts/       Preparación del sidecar para Tauri
@@ -80,10 +87,10 @@ plvsvltra/
 
 ### Requisitos
 
-- **Node.js** 20.11 o superior.
-- **`claude`** y **`agy`** en el `PATH`, con la sesión iniciada en cada uno.
-- *Opcional:* **Ollama** con `qwen3:4b` para el router. Sin Ollama, el modo Auto usa el agente de fallback (por defecto `agy`).
-- *Opcional:* **git**, para el aislamiento por `git worktree`.
+- 🟢 **Node.js** 20.11 o superior.
+- 🟣 **`claude`** y 🔵 **`agy`** en el `PATH`, con la sesión iniciada en cada uno.
+- ⚪ *Opcional:* **Ollama** con `qwen3:4b` para el router local. Sin Ollama, el modo Auto usa el agente de fallback (por defecto `agy`).
+- ⚪ *Opcional:* **git**, para el aislamiento por `git worktree`.
 
 ### Desarrollo
 
@@ -102,6 +109,16 @@ npm run desktop:exe
 
 Genera el ejecutable con Tauri, sin instalador.
 
+### Ajustes que conviene mirar
+
+| Ajuste | Para qué |
+|---|---|
+| 🌐 **Idioma** | Inglés o español. Se aplica al guardar. |
+| 🔍 **Zoom** | Escala de la interfaz. 133 % por defecto. |
+| 🧭 **Router** | Clasificador: Haiku u Ollama, y agente de respaldo. |
+| 💰 **Coste por turno** | Lo muestra en la traza. Desactivado por defecto. |
+| 🔵 **Antigravity** | Modo (`--mode`) y modelo por defecto de Gemini. |
+
 ## 🛡️ Seguridad
 
 - ✅ No lee ni guarda credenciales, tokens ni archivos de sesión de los CLI.
@@ -109,6 +126,7 @@ Genera el ejecutable con Tauri, sin instalador.
 - ✅ Los argumentos van en array, nunca concatenados en una cadena de shell.
 - ✅ Sin bypass de permisos: en modo no interactivo, las herramientas que piden permiso se deniegan.
 - ✅ La API solo escucha en `127.0.0.1`.
+- ✅ Abrir archivos desde el chat solo sirve dentro de la carpeta del proyecto y nunca ejecuta programas.
 
 ## 🧪 Pruebas
 
@@ -120,15 +138,24 @@ npm run typecheck
 
 ## 📄 Documentación
 
-- [`PROPUESTA.md`](PROPUESTA.md): propuesta original y decisiones de diseño.
-- [`FRONTEND_HANDOFF.md`](FRONTEND_HANDOFF.md): contrato técnico entre `web/` y `server/`.
-- [`DESKTOP.md`](DESKTOP.md): notas del empaquetado de escritorio.
+- 📘 [`PROPUESTA.md`](PROPUESTA.md): propuesta original y decisiones de diseño.
+- 🔌 [`FRONTEND_HANDOFF.md`](FRONTEND_HANDOFF.md): contrato técnico entre `web/` y `server/`.
+- 🖥️ [`DESKTOP.md`](DESKTOP.md): notas del empaquetado de escritorio.
+- 🤖 [`INSTALACION-AGENTE.md`](INSTALACION-AGENTE.md): guía de instalación pensada para agentes.
 
 ## 🤝 Contribuir
 
-Lee [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues y PRs bienvenidos.
+Lee [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues y PRs bienvenidos. ✨
 
 ## 🙏 Créditos y licencia
 
-- Código bajo licencia [MIT](LICENSE).
-- Los fondos ASCII de `web/src/lib/ascii/` usan código de [bas3line](https://github.com/bas3line), también MIT (ver su [licencia](web/src/lib/ascii/LICENSE)).
+- 📜 Código bajo licencia [MIT](LICENSE).
+- 🎞️ Los fondos ASCII de `web/src/lib/ascii/` usan código de [bas3line](https://github.com/bas3line), también MIT (ver su [licencia](web/src/lib/ascii/LICENSE)).
+
+<div align="center">
+
+---
+
+Hecho con ☕ y mucha terminal · **✦**
+
+</div>
