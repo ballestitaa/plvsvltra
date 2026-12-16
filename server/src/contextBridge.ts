@@ -169,7 +169,7 @@ export class ContextBridge {
    * Arma el prompt que recibe el agente: memoria global del usuario + SUMMARY.md + últimos turnos + petición actual.
    * Es la única vía por la que `claude` y `agy` comparten memoria.
    */
-  buildPrompt(input: { summary: string; userMemory?: string; turns: readonly ChatTurn[]; prompt: string }): string {
+  buildPrompt(input: { summary: string; userMemory?: string; memory?: string; turns: readonly ChatTurn[]; prompt: string }): string {
     const parts: string[] = [];
     const userMemory = input.userMemory?.trim() ?? "";
     if (userMemory) {
@@ -179,6 +179,8 @@ export class ContextBridge {
         "",
       );
     }
+    const memory = input.memory?.trim() ?? "";
+    if (memory) parts.push(memory, "");
     const summary = input.summary.trim();
     if (summary) {
       parts.push(

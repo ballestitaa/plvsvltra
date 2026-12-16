@@ -6,6 +6,7 @@ import { startRun, type RunHandle, type RunResult } from "./cliRunner.js";
 import { buildAgentCommand } from "./commands.js";
 import type { PermissionDecision } from "./permissions.js";
 import type { ContextBridge } from "./contextBridge.js";
+import type { MemoryService } from "./memory.js";
 import { errorMessage, HttpError } from "./errors.js";
 import type { SequencedEvent, StreamEvent } from "./events.js";
 import type { RouterService } from "./router.js";
@@ -18,6 +19,7 @@ const RETAIN_FINISHED_MS = 10 * 60_000;
 export interface TurnDeps {
   store: Store;
   bridge: ContextBridge;
+  memory?: MemoryService;
   router: RouterService;
   resolveBinary: (name: AgentId) => string | null;
   log?: (message: string) => void;
@@ -210,7 +212,8 @@ export class TurnManager {
       await this.deps.bridge.ensure(ctx.projectPath, ctx.projectName);
       const summary = await this.deps.bridge.readSummary(ctx.projectPath);
       const history = store.recentTurns(ctx.threadId, HISTORY_MESSAGES, [ctx.userMessage.id, ctx.assistantMessage.id]);
-      const prompt = this.deps.bridge.buildPrompt({ summary, userMemory: settings.userMemory, turns: history, prompt: ctx.prompt });
+      const memory = (await this.deps.memory?.assemble(ctx.projectPath).catch(() => "")) ?? "";
+      const prompt = this.deps.bridge.buildPrompt({ summary, userMemory: settings.userMemory, memory, turns: history, prompt: ctx.prompt });
 
       runId = store.insertRun({
         messageId: ctx.assistantMessage.id,
@@ -333,6 +336,12 @@ export class TurnManager {
       totalMs,
     });
     turn.listeners.clear();
+    // En segundo plano: la extracción llama a un modelo y no debe retrasar el cierre del turno.
+    if (agent && this.deps.memory) {
+      void this.deps.memory
+        .afterTurn({ projectPath: ctx.projectPath, prompt: ctx.prompt, answer: result.content, status: result.status })
+        .catch((err) => this.deps.log?.(`No se pudo actualizar la memoria: ${errorMessage(err)}`));
+    }
     if (this.activeId === turn.id) this.activeId = null;
     setTimeout(() => this.turns.delete(turn.id), RETAIN_FINISHED_MS).unref();
   }
