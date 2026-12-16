@@ -215,7 +215,6 @@ export default function App() {
         setSettings(s);
         setHealth(h);
         if (cachedUsage) setUsage(cachedUsage);
-        if (list[0]) setProjectId(list[0].id);
       } catch (e) {
         notify(errText(e));
       } finally {
@@ -469,6 +468,10 @@ export default function App() {
         projects={projects}
         selectedProjectId={projectId}
         onSelectProject={setProjectId}
+        onGoHome={() => {
+          setProjectId(null);
+          setThreadId(null);
+        }}
         onAddProject={addProject}
         onDeleteProject={deleteProject}
         threads={threads}

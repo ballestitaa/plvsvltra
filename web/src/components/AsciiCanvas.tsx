@@ -51,9 +51,9 @@ export function AsciiCanvas({
       if (still) {
         el.style.transform = `scale(${host.clientWidth / baseW})`;
       } else {
-        // Sin escalar: el canvas mide lo que cubre el contenedor y mount lo dibuja a resolución nativa (x DPR).
-        // Se redondea a múltiplos de 32 px para no reasignar el canvas por cada píxel de cambio.
-        const w = Math.max(host.clientWidth, host.clientHeight * 2);
+        // Sin escalar: el canvas mide lo que cubre la ventana (no el contenedor), así que animar la barra lateral
+        // solo recorta el fondo y no lo redibuja a otro tamaño (ese salto era el tirón). Redondeado a múltiplos de 32 px.
+        const w = Math.max(window.innerWidth, window.innerHeight * 2);
         el.style.width = `${Math.ceil(w / 32) * 32}px`;
         el.style.transform = "translate(-50%, -50%)";
       }

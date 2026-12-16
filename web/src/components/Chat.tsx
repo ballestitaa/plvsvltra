@@ -1,11 +1,6 @@
 import {
   AnimatePresence,
   motion,
-  motionValue,
-  useMotionTemplate,
-  useSpring,
-  useTransform,
-  type MotionValue,
 } from "framer-motion";
 import {
   AlertTriangle,
@@ -35,6 +30,7 @@ import { ClaudeIcon, GeminiIcon, RouterIcon } from "./AgentIcons";
 import { CopyButton } from "./CopyButton";
 import { Logo } from "./Logo";
 import { AsciiCanvas } from "./AsciiCanvas";
+import WarpText from "./WarpText";
 import { OrchestratorBeam } from "./OrchestratorBeam";
 import { PermissionCards } from "./PermissionCards";
 import { useSmoothWheel } from "../lib/smoothWheel";
@@ -179,64 +175,36 @@ function dynamicGreeting(projectName?: string | null): string {
         ? "Buenas tardes"
         : "Sesión nocturna";
   return projectName
-    ? `${saludo}. Orquestando agentes sobre ${projectName} con memoria compartida.`
+    ? `${saludo}. Orquestación local entre Claude Code y Google Antigravity, con memoria compartida.`
     : `${saludo}. Orquestación local entre Claude Code y Google Antigravity.`;
 }
 
-/** Una letra del título: se agranda y brilla según lo cerca que pasa el cursor (efecto lupa). */
-function HeroLetter({ ch, power }: { ch: string; power: MotionValue<number> }) {
-  const p = useSpring(power, { stiffness: 260, damping: 20, mass: 0.6 });
-  const scale = useTransform(p, [0, 1], [1, 1.42]);
-  const y = useTransform(p, [0, 1], [0, -14]);
-  const blur = useTransform(p, [0, 1], [0, 22]);
-  const filter = useMotionTemplate`drop-shadow(0 0 ${blur}px var(--accent-primary))`;
-  return (
-    <motion.span className="hero-letter" style={{ scale, y, filter, whiteSpace: "pre", transformOrigin: "50% 80%" }}>
-      {ch}
-    </motion.span>
-  );
-}
-
-/** Título gigante: las letras crecen como una lupa siguiendo al cursor y se apagan al alejarse. */
+/** Título gigante: WarpText (React Bits), vidrio que se curva con el cursor sobre Archivo en negrita. */
 function HeroDisplayTitle({ text }: { text: string }) {
-  const letters = Array.from(text);
-  const refs = useRef<(HTMLSpanElement | null)[]>([]);
-  const powers = useRef(letters.map(() => motionValue(0))).current;
-
-  function onMove(e: React.PointerEvent) {
-    refs.current.forEach((node, i) => {
-      if (!node) return;
-      const r = node.getBoundingClientRect();
-      const d = Math.abs(e.clientX - (r.left + r.width / 2));
-      powers[i]!.set(Math.max(0, 1 - d / (r.width * 2.1)));
-    });
-  }
-  function onLeave() {
-    powers.forEach((m) => m.set(0));
-  }
-
   return (
-    <motion.h1
+    <motion.div
       initial={{ opacity: 0, y: 14, filter: "blur(8px)" }}
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      onPointerMove={onMove}
-      onPointerLeave={onLeave}
-      style={{ fontSize: "clamp(4.5rem, min(16vw, 22vh), 13.5rem)" }}
-      className="select-none py-1 font-normal leading-[1] tracking-tight"
+      className="relative w-full select-none"
+      style={{ height: "clamp(120px, 24vh, 200px)", color: "#e4e4e7" }}
     >
-      {letters.map((ch, i) => (
-        <span
-          key={`${ch}-${i}`}
-          ref={(n) => {
-            refs.current[i] = n;
-          }}
-          className="inline-block"
-        >
-          <HeroLetter ch={ch} power={powers[i]!} />
-        </span>
-      ))}
-    </motion.h1>
+      <WarpText
+        text={text}
+        fontFamily="'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif"
+        fontWeight={700}
+        fontSize="clamp(3.2rem, min(11vw, 16vh), 8.5rem)"
+        letterSpacing="-0.03em"
+        warpStrength={0.05}
+        speed={0.4}
+        lens="bulge"
+        pointerStrength={0.3}
+        idleDrift={0.15}
+        ripple={false}
+        clickRipple
+        intro
+      />
+    </motion.div>
   );
 }
 
@@ -833,7 +801,7 @@ export function ChatView({
     if (!el) return;
     stick.current = true;
     setShowScrollDown(false);
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    el.scrollTop = el.scrollHeight; // salto directo: no depende de la animación de scroll
   }
 
   if (!hasProject) {
@@ -846,15 +814,33 @@ export function ChatView({
             background: "radial-gradient(ellipse, var(--aura-a) 0%, var(--aura-b) 48%, transparent 74%)",
           }}
         />
+        {/* Fondo ASCII también en la pantalla sin proyecto (antes solo aparecía con un chat vacío) */}
+        {asciiScene && (
+          <motion.div
+            key={`ascii-empty-${asciiScene}`}
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: asciiOpacity }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <AsciiCanvas scene={asciiScene} cover className="h-full w-full" />
+          </motion.div>
+        )}
+        {/* Logo, título, texto y pastillas centrados en la columna, igual que el campo de abajo */}
         <Logo size={42} className="relative z-10 mb-5" />
         <HeroDisplayTitle text="PlvsVltra" />
-        <p className="relative z-10 mt-3 max-w-lg text-lg leading-relaxed text-zinc-400">
-          Vincula una carpeta local desde la barra lateral para orquestar{" "}
-          <span className="text-claude">Claude Code</span> y{" "}
-          <span className="text-gemini">Google Antigravity</span> sobre una misma memoria compartida.
-        </p>
-        <div className="relative z-10">
-          <InlineHealthPills health={health ?? null} />
+        {/* Texto y pastillas centrados en la columna, igual que el campo de abajo */}
+        <div className="relative z-10 flex flex-col items-center">
+          <p className="mt-3 max-w-lg text-center text-lg leading-relaxed text-zinc-400">
+            Vincula una carpeta local desde la barra lateral para orquestar{" "}
+            <span className="text-claude">Claude Code</span> y{" "}
+            <span className="text-gemini">Google Antigravity</span> sobre una misma memoria compartida.
+          </p>
+          <div className="mt-0">
+            <InlineHealthPills health={health ?? null} />
+          </div>
         </div>
       </div>
     );
@@ -916,7 +902,7 @@ export function ChatView({
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.28, ease: "easeOut" }}
-              className="relative flex flex-col items-center pt-10 text-center sm:pt-16"
+              className="relative flex flex-col items-center pt-12 text-center sm:pt-20"
             >
               {/* Aura ambiental centrada detrás del Hero */}
               <div
@@ -939,16 +925,8 @@ export function ChatView({
                     }}
                   />
                 )}
-                <div className="mb-5 inline-flex items-center gap-2.5 rounded-full border border-line bg-panel/90 px-3 py-1 font-mono text-[11.5px] text-zinc-400">
-                  <Logo size={16} />
-                  <span>espacio activo</span>
-                  {projectName && (
-                    <>
-                      <span className="text-zinc-600">/</span>
-                      <span className="font-medium text-zinc-200">{projectName}</span>
-                    </>
-                  )}
-                </div>
+                {/* Misma bienvenida que la pantalla de inicio; el proyecto activo ya se ve en la cabecera */}
+                <Logo size={42} className="mb-5" />
 
                 <HeroDisplayTitle text="PlvsVltra" />
 
@@ -956,7 +934,7 @@ export function ChatView({
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.28, delay: 0.12 }}
-                  className="mt-4 max-w-2xl text-2xl leading-relaxed text-zinc-400 sm:text-3xl"
+                  className="mt-3 max-w-lg text-center text-lg leading-relaxed text-zinc-400"
                 >
                   {dynamicGreeting(projectName)}
                 </motion.p>
@@ -1033,7 +1011,8 @@ export function ChatView({
             exit={{ opacity: 0, y: 8, scale: 0.94 }}
             transition={{ duration: 0.16 }}
             onClick={scrollToBottom}
-            className="absolute bottom-40 left-1/2 z-beam inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-line-strong bg-raised/95 px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 backdrop-blur-sm transition-colors hover:bg-panel hover:text-white"
+            style={{ x: "-50%" }}
+            className="absolute bottom-60 left-1/2 z-beam inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-raised/95 px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 backdrop-blur-sm transition-colors hover:bg-panel hover:text-white"
           >
             <ArrowDown size={12} />
             <span>Bajar al final</span>

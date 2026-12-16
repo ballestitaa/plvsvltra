@@ -188,6 +188,7 @@ export function Sidebar({
   projects,
   selectedProjectId,
   onSelectProject,
+  onGoHome,
   onAddProject,
   onDeleteProject,
   threads,
@@ -210,6 +211,8 @@ export function Sidebar({
   projects: Project[];
   selectedProjectId: string | null;
   onSelectProject: (id: string) => void;
+  /** Vuelve a la pantalla de inicio (sin proyecto ni hilo seleccionados). */
+  onGoHome: () => void;
   onAddProject: (path: string) => Promise<boolean>;
   onDeleteProject: (project: Project) => void;
   threads: Thread[];
@@ -252,12 +255,18 @@ export function Sidebar({
     >
       {/* Cabecera: Monograma PV + Shimmer sutil + Puntos de estado en línea */}
       <div className={`flex h-12 shrink-0 items-center ${collapsed ? "justify-center" : "justify-between pl-3.5 pr-1.5"}`}>
-        <div className="flex items-center">
+        <button
+          type="button"
+          onClick={onGoHome}
+          title="Inicio"
+          aria-label="Volver a la pantalla de inicio"
+          className="flex items-center rounded-md outline-none focus-visible:ring-1 focus-visible:ring-line-strong"
+        >
           <Logo size={21} />
           <Lbl collapsed={collapsed}>
             <span className="brand-shimmer animate-shimmer block pl-2.5 text-[13.5px] font-semibold tracking-[-0.02em]">PlvsVltra</span>
           </Lbl>
-        </div>
+        </button>
         {!collapsed && (
           <div className="flex items-center gap-0.5">
             <StatusDots health={health} router={router} onRefresh={onRefreshHealth} loading={healthLoading} />

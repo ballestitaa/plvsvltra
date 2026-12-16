@@ -400,3 +400,8 @@ body {
     transform: rotate(360deg);
   }
 }
+
+/* Escala general de la interfaz (pantallas 1080p): todo al 75 %. */
+#root {
+  zoom: 0.75;
+}

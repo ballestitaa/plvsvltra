@@ -1,3 +1,5 @@
+import LatticeLoader from "./LatticeLoader";
+
 /** Esqueleto de la app completa mientras se cargan proyectos, ajustes y estado del servidor. */
 function Bar({ w, h = "h-3.5", className = "" }: { w: string; h?: string; className?: string }) {
   return <div className={`skeleton-shimmer rounded-full ${h} ${className}`} style={{ width: w }} />;
@@ -35,7 +37,7 @@ export function AppSkeleton() {
         </header>
 
         <div className="flex flex-1 flex-col items-center px-8 pt-24">
-          <Bar w="150px" h="h-6" />
+          <LatticeLoader label="Cargando" status="working" showTimer={false} className="text-zinc-400" />
           <div className="skeleton-shimmer mt-6 h-20 w-[min(520px,80%)] rounded-2xl" />
           <Bar w="min(420px,70%)" h="h-5" className="mt-6" />
           <Bar w="min(320px,55%)" h="h-5" className="mt-3" />
