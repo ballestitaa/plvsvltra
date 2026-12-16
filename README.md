@@ -2,9 +2,9 @@
 
 # ✦ PlvsVltra ✦
 
-### Orquestador local de `claude` y `agy`, con router inteligente y memoria compartida por proyecto
+### Local orchestrator for `claude` and `agy`, with a smart router and shared memory per project
 
-*Un solo sitio para hablar con Claude Code y Google Antigravity, sin que pierdan el hilo entre sesiones.*
+*One place to talk to Claude Code and Google Antigravity, without either losing the thread between sessions.*
 
 ![Node](https://img.shields.io/badge/Node-%E2%89%A5%2020.11-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
@@ -15,34 +15,36 @@
 [![CI](https://github.com/ballestitaa/plvsvltra/actions/workflows/ci.yml/badge.svg)](https://github.com/ballestitaa/plvsvltra/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-[Qué hace](#-qué-hace) · [Arquitectura](#%EF%B8%8F-arquitectura) · [Puesta en marcha](#-puesta-en-marcha) · [Seguridad](#%EF%B8%8F-seguridad) · [Docs](#-documentación)
+[What it does](#-what-it-does) · [Architecture](#%EF%B8%8F-architecture) · [Getting started](#-getting-started) · [Security](#%EF%B8%8F-security) · [Docs](#-documentation)
+
+🇪🇸 [Versión en español](README.es.md)
 
 </div>
 
 ---
 
-## ✨ Qué hace
+## ✨ What it does
 
 | | |
 |---|---|
-| 🧭 **Router** | Elige entre Claude y Gemini según el prompt. El clasificador puede ser **Haiku** (vía `claude`) o **Ollama** en local. Si falla, cae al agente de fallback. |
-| 🪐 **Memoria compartida** | Cada proyecto guarda su estado en `.plvsvltra/SUMMARY.md` y `state.json`, y una memoria global para todos. Claude y Gemini la leen en cada turno. |
-| ⚡ **Streaming real** | La salida de los CLI llega a la interfaz por SSE, con el mismo parser para ambos motores. |
-| 📎 **Archivos en el chat** | Los enlaces a archivos del proyecto abren el archivo real con la app del sistema. Los ejecutables están bloqueados. |
-| 📊 **Cuota en vivo** | Consulta `/usage` de cada CLI y muestra cuánto te queda, con el coste por turno si lo activas. |
-| 🌐 **Idioma** | Inglés por defecto, con español a un clic en el asistente inicial o en Ajustes. |
-| 🖥️ **Escritorio** | Empaquetado con Tauri 2: doble clic y ventana propia. |
-| 🎨 **Interfaz** | React + Tailwind, zoom pensado para 1080p, temas y fondos ASCII animados. |
+| 🧭 **Router** | Picks Claude or Gemini per prompt. The classifier can be **Haiku** (via `claude`) or **Ollama** locally. If it fails, it falls back to a backup agent. |
+| 🪐 **Shared memory** | Each project keeps its state in `.plvsvltra/SUMMARY.md` and `state.json`, plus a global memory for all projects. Claude and Gemini read it on every turn. |
+| ⚡ **Real streaming** | CLI output reaches the UI over SSE, with the same parser for both engines. |
+| 📎 **Files in chat** | Links to project files open the real file in your system app. Executables are blocked. |
+| 📊 **Live quota** | Queries each CLI's `/usage` and shows what you have left, plus per-turn cost if you enable it. |
+| 🌐 **Language** | English by default, Spanish one click away in the first-run wizard or Settings. |
+| 🖥️ **Desktop** | Packaged with Tauri 2: double-click and get its own window. |
+| 🎨 **Interface** | React + Tailwind, zoom tuned for 1080p, themes and animated ASCII backgrounds. |
 
-## 🏗️ Arquitectura
+## 🏗️ Architecture
 
 ```mermaid
 flowchart LR
-    U([👤 Usuario]) --> UI[🎨 web/<br/>React + Vite]
+    U([👤 User]) --> UI[🎨 web/<br/>React + Vite]
     UI -- HTTP + SSE --> API[⚙️ server/<br/>Fastify · 127.0.0.1:4317]
     API --> R{🧭 RouterService}
-    R -- clasifica --> HK[[🟣 Haiku<br/>claude CLI]]
-    R -- clasifica --> OL[(🦙 Ollama<br/>qwen3:4b)]
+    R -- classifies --> HK[[🟣 Haiku<br/>claude CLI]]
+    R -- classifies --> OL[(🦙 Ollama<br/>qwen3:4b)]
     R -- Claude --> CL[[claude CLI]]
     R -- Gemini / fallback --> AG[[agy CLI]]
     API --> CTX[🪐 ContextBridge]
@@ -51,84 +53,84 @@ flowchart LR
     DESK[🖥️ Tauri] -. sidecar .-> API
 ```
 
-## 🧭 Flujo de una petición
+## 🧭 Request flow
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as Usuario
+    participant U as User
     participant W as web/
     participant S as server/
     participant R as Router
     participant C as CLI (claude / agy)
-    U->>W: Escribe prompt y pulsa enviar
-    W->>S: POST /api/... (nuevo turno)
-    S->>R: ¿Qué motor encaja?
-    R-->>S: motor + modelo (o fallback)
-    S->>C: Lanza proceso con argumentos en array
+    U->>W: Types a prompt and hits send
+    W->>S: POST /api/... (new turn)
+    S->>R: Which engine fits?
+    R-->>S: engine + model (or fallback)
+    S->>C: Spawns process with array arguments
     C-->>S: stream-json
-    S-->>W: SSE (eventos normalizados)
-    W-->>U: Respuesta en streaming
+    S-->>W: SSE (normalized events)
+    W-->>U: Streamed response
 ```
 
-## 📦 Estructura
+## 📦 Structure
 
 ```
 plvsvltra/
-├── db/            Esquema SQLite y tipos compartidos   (better-sqlite3)
-├── server/        API Fastify: runners, router, contexto, memoria, SSE
-├── web/           Interfaz React + Tailwind + fondos ASCII + i18n (es / en)
-├── src-tauri/     Shell de escritorio (Rust + Tauri 2)
-├── desktop-stub/  Página de arranque para el empaquetado
-└── scripts/       Preparación del sidecar para Tauri
+├── db/            SQLite schema and shared types       (better-sqlite3)
+├── server/        Fastify API: runners, router, context, memory, SSE
+├── web/           React + Tailwind UI + ASCII backgrounds + i18n (en / es)
+├── src-tauri/     Desktop shell (Rust + Tauri 2)
+├── desktop-stub/  Boot page for packaging
+└── scripts/       Sidecar preparation for Tauri
 ```
 
-## 🚀 Puesta en marcha
+## 🚀 Getting started
 
-### Requisitos
+### Requirements
 
-- 🟢 **Node.js** 20.11 o superior.
-- 🟣 **`claude`** y 🔵 **`agy`** en el `PATH`, con la sesión iniciada en cada uno.
-- ⚪ *Opcional:* **Ollama** con `qwen3:4b` para el router local. Sin Ollama, el modo Auto usa el agente de fallback (por defecto `agy`).
-- ⚪ *Opcional:* **git**, para el aislamiento por `git worktree`.
+- 🟢 **Node.js** 20.11 or newer.
+- 🟣 **`claude`** and 🔵 **`agy`** on your `PATH`, signed in to each.
+- ⚪ *Optional:* **Ollama** with `qwen3:4b` for the local router. Without Ollama, Auto mode uses the fallback agent (default `agy`).
+- ⚪ *Optional:* **git**, for `git worktree` isolation.
 
-### Desarrollo
+### Development
 
 ```powershell
 npm install
 npm run dev
 ```
 
-Abre <http://127.0.0.1:5173>. La API escucha solo en `127.0.0.1:4317`.
+Open <http://127.0.0.1:5173>. The API listens only on `127.0.0.1:4317`.
 
-### Escritorio
+### Desktop
 
 ```powershell
 npm run desktop:exe
 ```
 
-Genera el ejecutable con Tauri, sin instalador.
+Builds the executable with Tauri, no installer.
 
-### Ajustes que conviene mirar
+### Settings worth a look
 
-| Ajuste | Para qué |
+| Setting | What it does |
 |---|---|
-| 🌐 **Idioma** | Inglés o español. Se aplica al guardar. |
-| 🔍 **Zoom** | Escala de la interfaz. 133 % por defecto. |
-| 🧭 **Router** | Clasificador: Haiku u Ollama, y agente de respaldo. |
-| 💰 **Coste por turno** | Lo muestra en la traza. Desactivado por defecto. |
-| 🔵 **Antigravity** | Modo (`--mode`) y modelo por defecto de Gemini. |
+| 🌐 **Language** | English or Spanish. Applied on save. |
+| 🔍 **Zoom** | Interface scale. 133 % by default. |
+| 🧭 **Router** | Classifier: Haiku or Ollama, and the backup agent. |
+| 💰 **Cost per turn** | Shows it in the trace. Off by default. |
+| 🔵 **Antigravity** | Mode (`--mode`) and default Gemini model. |
 
-## 🛡️ Seguridad
+## 🛡️ Security
 
-- ✅ No lee ni guarda credenciales, tokens ni archivos de sesión de los CLI.
-- ✅ Solo ejecuta los binarios del `PATH`, como subprocesos, y solo cuando pulsas enviar.
-- ✅ Los argumentos van en array, nunca concatenados en una cadena de shell.
-- ✅ Sin bypass de permisos: en modo no interactivo, las herramientas que piden permiso se deniegan.
-- ✅ La API solo escucha en `127.0.0.1`.
-- ✅ Abrir archivos desde el chat solo sirve dentro de la carpeta del proyecto y nunca ejecuta programas.
+- ✅ Never reads or stores the CLIs' credentials, tokens or session files.
+- ✅ Only runs binaries from your `PATH`, as subprocesses, and only when you press send.
+- ✅ Arguments go in arrays, never concatenated into a shell string.
+- ✅ No permission bypass: in non-interactive mode, tools that ask for permission are denied.
+- ✅ The API only listens on `127.0.0.1`.
+- ✅ Opening files from chat only works inside the project folder and never runs programs.
 
-## 🧪 Pruebas
+## 🧪 Tests
 
 ```powershell
 npm run test:db
@@ -136,26 +138,18 @@ npm run test -w @plvsvltra/server
 npm run typecheck
 ```
 
-## 📄 Documentación
+## 📄 Documentation
 
-- 📘 [`PROPUESTA.md`](PROPUESTA.md): propuesta original y decisiones de diseño.
-- 🔌 [`FRONTEND_HANDOFF.md`](FRONTEND_HANDOFF.md): contrato técnico entre `web/` y `server/`.
-- 🖥️ [`DESKTOP.md`](DESKTOP.md): notas del empaquetado de escritorio.
-- 🤖 [`INSTALACION-AGENTE.md`](INSTALACION-AGENTE.md): guía de instalación pensada para agentes.
+- 📘 [`PROPUESTA.md`](PROPUESTA.md): original proposal and design decisions (Spanish).
+- 🔌 [`FRONTEND_HANDOFF.md`](FRONTEND_HANDOFF.md): technical contract between `web/` and `server/`.
+- 🖥️ [`DESKTOP.md`](DESKTOP.md): desktop packaging notes.
+- 🤖 [`INSTALACION-AGENTE.md`](INSTALACION-AGENTE.md): install guide written for agents (Spanish).
 
-## 🤝 Contribuir
+## 🤝 Contributing
 
-Lee [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues y PRs bienvenidos. ✨
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues and PRs welcome. ✨
 
-## 🙏 Créditos y licencia
+## 🙏 Credits and license
 
-- 📜 Código bajo licencia [MIT](LICENSE).
-- 🎞️ Los fondos ASCII de `web/src/lib/ascii/` usan código de [bas3line](https://github.com/bas3line), también MIT (ver su [licencia](web/src/lib/ascii/LICENSE)).
-
-<div align="center">
-
----
-
-Hecho con ☕ y mucha terminal · **✦**
-
-</div>
+- 📜 Code under the [MIT](LICENSE) license.
+- 🎞️ The ASCII backgrounds in `web/src/lib/ascii/` use code from [bas3line](https://github.com/bas3line), also MIT (see its [license](web/src/lib/ascii/LICENSE)).
