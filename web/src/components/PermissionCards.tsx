@@ -1,14 +1,15 @@
+import { t } from "../lib/i18n";
 import { Check, ShieldQuestion, X } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api";
 import type { PermissionItem } from "../lib/stream";
 
-const RESOLVED_LABEL: Record<Exclude<PermissionItem["state"], "pending">, string> = {
+const RESOLVED_LABEL = (): Record<Exclude<PermissionItem["state"], "pending">, string> => ({
   allow: "Aprobado",
   deny: "Denegado",
-  timeout: "Denegado por falta de respuesta",
+  timeout: t("Denegado por falta de respuesta"),
   cancelled: "Cancelado",
-};
+});
 
 /** Tarjetas de permiso del turno: el agente pide ejecutar algo y el usuario aprueba o deniega. */
 export function PermissionCards({ turnId, items }: { turnId: string; items: PermissionItem[] }) {
@@ -22,7 +23,7 @@ export function PermissionCards({ turnId, items }: { turnId: string; items: Perm
     try {
       await api.respondPermission(turnId, id, decision);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo enviar la respuesta.");
+      setError(e instanceof Error ? e.message : t("No se pudo enviar la respuesta."));
     } finally {
       setSending(null);
     }
@@ -41,7 +42,7 @@ export function PermissionCards({ turnId, items }: { turnId: string; items: Perm
             <ShieldQuestion size={15} className="mt-0.5 shrink-0 text-amber-300" />
             <div className="min-w-0 flex-1">
               <div className="font-medium text-zinc-100">
-                {p.state === "pending" ? "¿Apruebas esto?" : RESOLVED_LABEL[p.state]}
+                {p.state === "pending" ? t("¿Apruebas esto?") : RESOLVED_LABEL()[p.state]}
                 <span className="ml-2 font-mono text-[11px] text-zinc-400">{p.tool}</span>
               </div>
               {p.summary && (

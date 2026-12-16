@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect } from "react";
 
@@ -61,7 +62,7 @@ export function ConfirmDialog({
                 onClick={() => onAnswer(false)}
                 className="rounded-full border border-line px-4 py-1.5 text-[12.5px] text-zinc-300 transition-colors hover:bg-raised"
               >
-                {req.cancelLabel ?? "Cancelar"}
+                {req.cancelLabel ?? t("Cancelar")}
               </button>
               <button
                 type="button"

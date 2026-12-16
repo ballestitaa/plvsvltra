@@ -1,46 +1,122 @@
+import { t } from "../lib/i18n";
 import { motion } from "framer-motion";
-import { Loader2, Mail, Palette, RefreshCw, RotateCcw, Sliders, X } from "lucide-react";
+import { Brain, Cpu, Layers, Loader2, Mail, Monitor, Palette, Puzzle, RefreshCw, RotateCcw, Sliders, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import type { RouterStatus } from "../lib/agents";
+import { readUiZoom, saveUiZoom, UI_ZOOM_DEFAULT, UI_ZOOM_OPTIONS, type UiZoom } from "../lib/uiZoom";
 import type { AppearanceState } from "../lib/themes";
 import type { AgyModel, AgentId, Health, ModelFamily, Settings, UserPriority, UserProfile } from "../types";
 import { ClaudeIcon, GeminiIcon, RouterIcon } from "./AgentIcons";
 import { OllamaInstaller } from "./OllamaInstaller";
+import { Choice, Row, Section, Switch } from "./settingsUi";
 import { GithubMark } from "./Sidebar";
 import { ThemesModsTab } from "./ThemesModsTab";
 
-export type SettingsTab = "themes" | "general" | "router" | "claude" | "agy" | "contact";
+export type SettingsTab =
+  | "general"
+  | "memory"
+  | "themes"
+  | "display"
+  | "extensions"
+  | "router"
+  | "tiers"
+  | "ollama"
+  | "claude"
+  | "agy"
+  | "contact";
 
-const CLAUDE_MODES: { value: Settings["claudePermissionMode"]; title: string; desc: string }[] = [
+interface Screen {
+  id: SettingsTab;
+  label: string;
+  title: string;
+  desc: string;
+  icon: React.ReactNode;
+}
+
+/** Menú lateral: cada pantalla trata un solo tema. */
+const NAV = (): { group: string; items: Screen[] }[] => [
+  {
+    group: "General",
+    items: [
+      { id: "general", label: t("Comportamiento"), title: t("Comportamiento"), desc: t("Permisos, perfil de trabajo y límites de cada turno."), icon: <Sliders size={13} /> },
+      { id: "memory", label: t("Memoria"), title: t("Memoria"), desc: t("Lo que los agentes saben de ti en todos los proyectos."), icon: <Brain size={13} /> },
+    ],
+  },
+  {
+    group: t("Interfaz"),
+    items: [
+      { id: "themes", label: t("Apariencia"), title: t("Apariencia"), desc: t("Colores y fondo."), icon: <Palette size={13} /> },
+      { id: "display", label: t("Pantalla"), title: t("Pantalla"), desc: t("Tamaño de la interfaz y animaciones."), icon: <Monitor size={13} /> },
+      { id: "extensions", label: t("Extensiones"), title: t("Extensiones"), desc: t("Comandos, CSS propio e importación de temas."), icon: <Puzzle size={13} /> },
+    ],
+  },
+  {
+    group: t("Modo Auto"),
+    items: [
+      { id: "router", label: "Router", title: "Router", desc: t("Quién decide qué agente responde."), icon: <RouterIcon size={13} /> },
+      { id: "tiers", label: t("Modelos"), title: t("Modelos del router"), desc: t("Entre qué modelos puede elegir y cuándo."), icon: <Layers size={13} /> },
+      { id: "ollama", label: "Ollama", title: "Ollama", desc: t("Clasificador local: instalación y conexión."), icon: <Cpu size={13} /> },
+    ],
+  },
+  {
+    group: t("Agentes"),
+    items: [
+      { id: "claude", label: "Claude Code", title: "Claude Code", desc: t("Estado del CLI, modelo y permisos."), icon: <ClaudeIcon size={13} /> },
+      { id: "agy", label: "Antigravity", title: "Antigravity", desc: t("Estado del CLI, modelos y modo."), icon: <GeminiIcon size={13} /> },
+    ],
+  },
+  {
+    group: t("Ayuda"),
+    items: [{ id: "contact", label: t("Contacto"), title: t("Contacto"), desc: "Dudas, ideas o algo roto.", icon: <Mail size={13} /> }],
+  },
+];
+
+const CLAUDE_MODES = (): { value: Settings["claudePermissionMode"]; title: string; desc: string }[] => [
   {
     value: "acceptEdits",
     title: "acceptEdits",
-    desc: "Permite editar y crear archivos automáticamente sin confirmar cada cambio; comandos de shell siguen bloqueados si requieren permiso.",
+    desc: t("Permite editar y crear archivos automáticamente sin confirmar cada cambio; comandos de shell siguen bloqueados si requieren permiso."),
   },
   {
     value: "plan",
     title: "plan",
-    desc: "Modo solo lectura y planificación: Claude analiza y propone cambios sin modificar archivos del disco.",
+    desc: t("Modo solo lectura y planificación: Claude analiza y propone cambios sin modificar archivos del disco."),
   },
   {
     value: "default",
     title: "default",
-    desc: "Comportamiento estándar del CLI; en ejecución no interactiva las herramientas que pidan permiso se deniegan.",
+    desc: t("Comportamiento estándar del CLI; en ejecución no interactiva las herramientas que pidan permiso se deniegan."),
   },
   {
     value: "auto",
     title: "auto",
-    desc: "El CLI decide según su política automática sin prompt interactivo.",
+    desc: t("El CLI decide según su política automática sin prompt interactivo."),
   },
   {
     value: "dontAsk",
     title: "dontAsk",
-    desc: "Deniega automáticamente cualquier acción fuera de las herramientas explícitamente permitidas.",
+    desc: t("Deniega automáticamente cualquier acción fuera de las herramientas explícitamente permitidas."),
   },
 ];
 
-const AGY_MODES: Settings["agyMode"][] = ["accept-edits", "plan", "auto"];
+const AGY_MODES = (): { value: Settings["agyMode"]; title: string; desc: string }[] => [
+  {
+    value: "accept-edits",
+    title: "accept-edits",
+    desc: t("Aplica ediciones de archivos sin confirmar cada cambio. Es el modo por defecto."),
+  },
+  {
+    value: "plan",
+    title: "plan",
+    desc: t("Solo planifica: Antigravity propone cambios sin modificar archivos del disco."),
+  },
+  {
+    value: "auto",
+    title: "auto",
+    desc: t("El CLI de Antigravity decide según su política automática, sin prompt interactivo."),
+  },
+];
 
 const EFFORT_OPTIONS: Settings["routerEffort"][] = ["low", "medium", "high", "xhigh"];
 
@@ -70,7 +146,7 @@ function TierEditor({
       <input
         className="field font-mono !text-[12px]"
         value={value}
-        placeholder="fácil, medio*, difícil"
+        placeholder={t("fácil, medio*, difícil")}
         onChange={(e) => onChange(e.target.value)}
       />
       {available.length > 0 && (
@@ -126,6 +202,7 @@ export function SettingsModal({
   onReopenOnboarding: () => void;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [uiZoom, setUiZoom] = useState<UiZoom>(readUiZoom);
   const [draft, setDraft] = useState<Settings>(settings);
   const [agyFamilies, setAgyFamilies] = useState<ModelFamily[]>([]);
   const [pullModel, setPullModel] = useState("qwen2.5:1.5b");
@@ -137,6 +214,9 @@ export function SettingsModal({
   const [claudeModels, setClaudeModels] = useState<AgyModel[]>([]);
   const isPresetClaude = !draft.claudeDefaultModel || claudeModels.some((m) => m.id === draft.claudeDefaultModel);
   const [customClaudeModel, setCustomClaudeModel] = useState(false);
+  const [customAgyModel, setCustomAgyModel] = useState(false);
+  const isPresetAgy =
+    !draft.agyDefaultModel || agyFamilies.some((f) => f.variants.some((v) => v.id === draft.agyDefaultModel));
 
   useEffect(() => {
     api.claudeModels().then((r) => setClaudeModels(r.models)).catch(() => setClaudeModels([]));
@@ -161,7 +241,7 @@ export function SettingsModal({
     try {
       setAgyFamilies((await api.agyModels(refresh)).families);
     } catch (e) {
-      setModelsError(e instanceof ApiError ? e.message : "No se pudieron cargar los modelos de agy.");
+      setModelsError(e instanceof ApiError ? e.message : t("No se pudieron cargar los modelos de agy."));
     } finally {
       setLoadingModels(false);
     }
@@ -189,7 +269,7 @@ export function SettingsModal({
       onRefreshHealth();
       onClose();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "No se pudieron guardar los ajustes.");
+      setError(e instanceof ApiError ? e.message : t("No se pudieron guardar los ajustes."));
     } finally {
       setSaving(false);
     }
@@ -200,16 +280,14 @@ export function SettingsModal({
 
   const o = health?.ollama;
   const routerOk = router.kind === "router";
-  const selectedClaudeMode = CLAUDE_MODES.find((m) => m.value === draft.claudePermissionMode);
+  const selectedClaudeMode = CLAUDE_MODES().find((m) => m.value === draft.claudePermissionMode);
+  const selectedAgyMode = AGY_MODES().find((m) => m.value === draft.agyMode);
 
-  const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
-    { id: "themes", label: "Temas & Mods", icon: <Palette size={12.5} /> },
-    { id: "general", label: "General & Memoria", icon: <Sliders size={12.5} /> },
-    { id: "router", label: "Router & Ollama", icon: <RouterIcon size={12.5} /> },
-    { id: "claude", label: "Claude Code", icon: <ClaudeIcon size={12.5} /> },
-    { id: "agy", label: "Antigravity", icon: <GeminiIcon size={12.5} /> },
-    { id: "contact", label: "Contacto", icon: <Mail size={12.5} /> },
-  ];
+  const screen = NAV().flatMap((g) => g.items).find((i) => i.id === tab);
+  // Apariencia, Pantalla y Extensiones se guardan solas: no pasan por "Guardar cambios".
+  const instant = tab === "themes" || tab === "display" || tab === "extensions";
+
+  const dot = (color: string) => <span className={`mr-2 inline-block h-2 w-2 rounded-full ${color}`} />;
 
   return (
     <motion.div
@@ -225,667 +303,671 @@ export function SettingsModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.98, y: 4 }}
         transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        className="flex max-h-[88vh] w-full max-w-[740px] flex-col overflow-hidden rounded-2xl border border-line bg-panel"
+        className="flex h-[calc(86vh/var(--ui-zoom,1.33))] w-full max-w-[940px] flex-col overflow-hidden rounded-2xl border border-line bg-panel"
         onMouseDown={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Ajustes y Temas"
+        aria-label={t("Ajustes")}
       >
         {/* Cabecera */}
-        <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3.5">
-          <div>
-            <h2 className="text-[14px] font-semibold tracking-tight text-zinc-100">
-              {tab === "themes" ? "Apariencia, Temas & Mods" : "Ajustes"}
-            </h2>
-            <p className="text-[11.5px] text-zinc-500">
-              {tab === "themes"
-                ? "Personaliza paleta, tipografía display, mods CSS y paquetes de comandos"
-                : "Memoria global, enrutador Ollama y configuración por agente"}
-            </p>
-          </div>
-          <button type="button" className="btn !p-1.5" onClick={onClose} aria-label="Cerrar ajustes">
+        <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3">
+          <h2 className="text-[14px] font-semibold tracking-tight text-zinc-100">{t("Ajustes")}</h2>
+          <button type="button" className="btn !p-1.5" onClick={onClose} aria-label={t("Cerrar ajustes")}>
             <X size={15} />
           </button>
         </div>
 
-        {/* Barra de 4 pestañas */}
-        <div className="flex shrink-0 flex-wrap gap-1 border-b border-line bg-bg/50 px-5 py-2">
-          {tabs.map((t) => {
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
-                  active ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="settings-modal-tab"
-                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
-                    className="pointer-events-none absolute inset-0 rounded-lg border border-line bg-raised"
-                  />
-                )}
-                <span className="relative z-10 flex items-center">{t.icon}</span>
-                <span className="relative z-10">{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Contenido */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-          {tab === "themes" && (
-            <ThemesModsTab
-              appearance={appearance}
-              onChange={onAppearanceChange}
-              onUseCommand={(prompt) => {
-                onUseCommand?.(prompt);
-                onClose();
-              }}
-            />
-          )}
-
-          {tab === "contact" && (
-            <div className="space-y-3">
-              <p className="text-[13px] leading-relaxed text-zinc-400">
-                ¿Dudas, ideas o algo roto? Escríbeme o échale un ojo al código.
-              </p>
-              <a
-                href="https://github.com/ballestitaa"
-                target="_blank"
-                rel="noreferrer noopener"
-                className="flex items-center gap-3 rounded-card border border-line bg-bg/40 p-3.5 text-zinc-200 transition-colors hover:border-line-strong hover:bg-bg"
-              >
-                <GithubMark size={20} />
-                <span className="flex flex-col">
-                  <span className="text-[13px] font-medium">GitHub</span>
-                  <span className="font-mono text-[11.5px] text-zinc-500">github.com/ballestitaa</span>
-                </span>
-              </a>
-              <a
-                href="mailto:plvsvltra@ballestitaa.dev"
-                className="flex items-center gap-3 rounded-card border border-line bg-bg/40 p-3.5 text-zinc-200 transition-colors hover:border-line-strong hover:bg-bg"
-              >
-                <Mail size={20} />
-                <span className="flex flex-col">
-                  <span className="text-[13px] font-medium">Correo</span>
-                  <span className="font-mono text-[11.5px] text-zinc-500">plvsvltra@ballestitaa.dev</span>
-                </span>
-              </a>
-            </div>
-          )}
-
-          {tab === "general" && (
-            <div className="space-y-5">
-              <div>
-                <label className="label">Permisos de los agentes</label>
-                <div role="radiogroup" aria-label="Permisos" className="flex flex-wrap gap-1.5">
-                  {[
-                    { id: "ask" as const, label: "Preguntarme (tarjeta)" },
-                    { id: "auto" as const, label: "Aprobar todo automáticamente" },
-                  ].map((o) => (
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+          {/* Menú lateral (en ventanas estrechas, una fila con scroll) */}
+          <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-bg/50 p-2 sm:w-[184px] sm:flex-col sm:overflow-y-auto sm:overflow-x-hidden sm:border-b-0 sm:border-r">
+            {NAV().map((g) => (
+              <div key={g.group} className="flex shrink-0 gap-1 sm:flex-col sm:pb-2">
+                <div className="hidden px-2.5 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-zinc-600 sm:block">
+                  {g.group}
+                </div>
+                {g.items.map((t) => {
+                  const active = tab === t.id;
+                  return (
                     <button
-                      key={o.id}
+                      key={t.id}
                       type="button"
-                      role="radio"
-                      aria-checked={draft.permissionPolicy === o.id}
-                      onClick={() => set("permissionPolicy", o.id)}
-                      className={`rounded-full border px-3 py-1 text-[12px] transition-colors ${
-                        draft.permissionPolicy === o.id
-                          ? "border-zinc-200 bg-zinc-100 text-zinc-900"
-                          : "border-line text-zinc-400 hover:border-line-strong hover:text-zinc-100"
+                      onClick={() => setTab(t.id)}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors ${
+                        active
+                          ? "border-line bg-raised text-zinc-100"
+                          : "border-white/[0.08] text-zinc-500 hover:border-white/[0.14] hover:text-zinc-300"
                       }`}
                     >
-                      {o.label}
+                      <span className="flex items-center">{t.icon}</span>
+                      <span>{t.label}</span>
                     </button>
-                  ))}
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-600">
-                  {draft.permissionPolicy === "ask"
-                    ? "Cuando Claude o Gemini quieran ejecutar un comando o una acción que pide permiso, saldrá una tarjeta para aprobarla o denegarla."
-                    : "Cuidado: ambos CLI ejecutan lo que quieran sin preguntar (--dangerously-skip-permissions), también comandos de shell y fuera de la carpeta del proyecto."}
-                </p>
+                  );
+                })}
               </div>
+            ))}
+          </nav>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="label">Perfil de trabajo</label>
-                  <select
-                    className="field"
-                    value={draft.userProfile}
-                    onChange={(e) => set("userProfile", e.target.value as UserProfile)}
-                  >
-                    <option value="fullstack">Full-stack & Arquitectura</option>
-                    <option value="frontend">Frontend & UI</option>
-                    <option value="scripting">Scripting & Automatización</option>
-                    <option value="custom">Personalizado</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label">Prioridad por defecto</label>
-                  <select
-                    className="field"
-                    value={draft.userPriority}
-                    onChange={(e) => set("userPriority", e.target.value as UserPriority)}
-                  >
-                    <option value="quality">Máxima calidad</option>
-                    <option value="speed">Velocidad y ahorro de cuota</option>
-                  </select>
-                </div>
+          {/* Pantalla activa. La key devuelve el scroll arriba al cambiar. */}
+          <div key={tab} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-5">
+            <header className="mb-5">
+              <h3 className="text-[18px] font-semibold tracking-tight text-zinc-100">{screen?.title}</h3>
+              <p className="mt-0.5 text-[12px] text-zinc-500">{screen?.desc}</p>
+            </header>
+
+            {error && (
+              <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[12px] text-red-300">
+                {error}
               </div>
+            )}
 
-              <div>
-                <label className="label">Memoria global del usuario (USER_MEMORY)</label>
-                <textarea
-                  value={draft.userMemory}
-                  onChange={(e) => set("userMemory", e.target.value)}
-                  rows={5}
-                  placeholder="Instrucciones permanentes que se inyectan en cada prompt junto a SUMMARY.md…"
-                  className="field min-h-[120px] resize-y font-mono !text-[12px] leading-relaxed"
-                />
-                <p className="mt-1 text-[11px] text-zinc-600">
-                  Se envía tanto a Claude como a Gemini al inicio de cada turno.
-                </p>
-              </div>
+            <div className="space-y-6">
+              {tab === "general" && (
+                <>
+                  <Section title={t("Idioma")}>
+                    <Row title={t("Idioma de la interfaz")} description={t("Inglés por defecto. Se aplica al guardar.")}>
+                      <Choice
+                        label={t("Idioma de la interfaz")}
+                        value={draft.uiLanguage}
+                        options={[
+                          { id: "en", label: "English" },
+                          { id: "es", label: "Español" },
+                        ]}
+                        onChange={(v) => set("uiLanguage", v)}
+                      />
+                    </Row>
+                  </Section>
 
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-line bg-bg p-3.5">
-                <div>
-                  <div className="text-[12.5px] font-medium text-zinc-100">
-                    Forzar animaciones visuales
-                  </div>
-                  <p className="mt-0.5 text-[11.5px] text-zinc-500">
-                    Mantiene activas las transiciones y el Border Beam aunque Windows/AtlasOS tenga activado{" "}
-                    <code className="font-mono text-[10.5px] text-zinc-400">prefers-reduced-motion</code>.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={draft.forceAnimations}
-                  onClick={() => set("forceAnimations", !draft.forceAnimations)}
-                  className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors ${
-                    draft.forceAnimations
-                      ? "border-emerald-400/40 bg-emerald-500/25"
-                      : "border-line bg-panel"
-                  }`}
-                >
-                  <span
-                    className={`block h-3.5 w-3.5 rounded-full transition-transform ${
-                      draft.forceAnimations
-                        ? "translate-x-4 bg-emerald-300"
-                        : "translate-x-0.5 bg-zinc-500"
-                    }`}
-                  />
-                </button>
-              </div>
+                  <Section title="Permisos">
+                    <Row
+                      stacked
+                      title={t("Cuando un agente quiera ejecutar algo")}
+                      description={
+                        draft.permissionPolicy === "ask"
+                          ? t("Cuando Claude o Gemini quieran ejecutar un comando o una acción que pide permiso, saldrá una tarjeta para aprobarla o denegarla.")
+                          : t("Cuidado: ambos CLI ejecutan lo que quieran sin preguntar (--dangerously-skip-permissions), también comandos de shell y fuera de la carpeta del proyecto.")
+                      }
+                    >
+                      <Choice
+                        label="Permisos"
+                        value={draft.permissionPolicy}
+                        options={[
+                          { id: "ask", label: t("Preguntarme (tarjeta)") },
+                          { id: "auto", label: t("Aprobar todo automáticamente") },
+                        ]}
+                        onChange={(v) => set("permissionPolicy", v)}
+                      />
+                    </Row>
+                  </Section>
 
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-line bg-bg p-3.5">
-                <div>
-                  <div className="text-[12.5px] font-medium text-zinc-100">Asistente de bienvenida</div>
-                  <p className="mt-0.5 text-[11.5px] text-zinc-500">
-                    Vuelve a abrir los 3 pasos iniciales para reconfigurar perfil, memoria y Ollama.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
+                  <Section title={t("Forma de trabajar")}>
+                    <Row title={t("Perfil de trabajo")}>
+                      <select
+                        aria-label={t("Perfil de trabajo")}
+                        className="field !w-[260px]"
+                        value={draft.userProfile}
+                        onChange={(e) => set("userProfile", e.target.value as UserProfile)}
+                      >
+                        <option value="fullstack">Full-stack & Arquitectura</option>
+                        <option value="frontend">Frontend & UI</option>
+                        <option value="scripting">{t("Scripting & Automatización")}</option>
+                        <option value="custom">Personalizado</option>
+                      </select>
+                    </Row>
+                    <Row title={t("Prioridad por defecto")}>
+                      <select
+                        aria-label={t("Prioridad por defecto")}
+                        className="field !w-[260px]"
+                        value={draft.userPriority}
+                        onChange={(e) => set("userPriority", e.target.value as UserPriority)}
+                      >
+                        <option value="quality">{t("Máxima calidad")}</option>
+                        <option value="speed">{t("Velocidad y ahorro de cuota")}</option>
+                      </select>
+                    </Row>
+                    <Row title={t("Tiempo máximo por turno")} description={t("En segundos. Vale para Claude y Gemini.")}>
+                      <input
+                        aria-label={t("Tiempo máximo por turno en segundos")}
+                        className="field !w-[120px] font-mono !text-[12px]"
+                        type="number"
+                        min={5}
+                        max={7200}
+                        value={draft.runTimeoutSec}
+                        onChange={(e) => set("runTimeoutSec", num(e.target.value, draft.runTimeoutSec))}
+                      />
+                    </Row>
+                  </Section>
+
+                  <Section title={t("Configuración inicial")}>
+                    <Row title={t("Asistente de bienvenida")} description={t("Vuelve a abrir los 3 pasos iniciales: perfil, memoria y Ollama.")}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onReopenOnboarding();
+                        }}
+                        className="btn btn-outline shrink-0"
+                      >
+                        <RotateCcw size={12} />
+                        <span>{t("Repetir configuración inicial")}</span>
+                      </button>
+                    </Row>
+                  </Section>
+                </>
+              )}
+
+              {tab === "memory" && (
+                <Section title={t("Memoria global")}>
+                  <Row stacked title="Instrucciones permanentes" description={t("Se envían tanto a Claude como a Gemini al inicio de cada turno.")}>
+                    <textarea
+                      aria-label={t("Memoria global del usuario")}
+                      value={draft.userMemory}
+                      onChange={(e) => set("userMemory", e.target.value)}
+                      rows={10}
+                      placeholder={t("Instrucciones permanentes que se inyectan en cada prompt junto a SUMMARY.md…")}
+                      className="field min-h-[200px] resize-y font-mono !text-[12px] leading-relaxed"
+                    />
+                  </Row>
+                </Section>
+              )}
+
+              {tab === "themes" && <ThemesModsTab view="appearance" appearance={appearance} onChange={onAppearanceChange} />}
+
+              {tab === "extensions" && (
+                <ThemesModsTab
+                  view="extensions"
+                  appearance={appearance}
+                  onChange={onAppearanceChange}
+                  onUseCommand={(prompt) => {
+                    onUseCommand?.(prompt);
                     onClose();
-                    onReopenOnboarding();
                   }}
-                  className="btn btn-outline shrink-0"
-                >
-                  <RotateCcw size={12} />
-                  <span>Repetir configuración inicial</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {tab === "router" && (
-            <div className="space-y-5">
-              <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-bg p-3.5">
-                <div className="flex min-w-0 items-start gap-2.5">
-                  <span
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                      routerOk ? "bg-emerald-400" : "bg-amber-400"
-                    }`}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-zinc-100">{router.title}</div>
-                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-500">{router.detail}</p>
-                    {o && o.models.length > 0 && (
-                      <p className="mt-1.5 truncate font-mono text-[10.5px] text-zinc-600" title={o.models.join(", ")}>
-                        Modelos locales: {o.models.join(" · ")}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <button type="button" className="btn btn-outline shrink-0" onClick={onRefreshHealth}>
-                  <RefreshCw size={11.5} />
-                  <span>Comprobar</span>
-                </button>
-              </div>
-
-              {!routerOk && (
-                <div className="rounded-xl border border-line bg-bg/70 p-3.5">
-                  <div className="mb-2 text-[12px] font-medium text-zinc-200">
-                    Instalación y descarga automática
-                  </div>
-                  <OllamaInstaller
-                    model={draft.ollamaModel || "qwen3:4b"}
-                    buttonLabel={`Instalar Ollama + ${draft.ollamaModel || "qwen3:4b"}`}
-                    onCompleted={(updated) => {
-                      if (updated) {
-                        setDraft(updated);
-                        onSaved(updated);
-                      }
-                      onRefreshHealth();
-                    }}
-                  />
-                </div>
-              )}
-
-              <div className="rounded-xl border border-line bg-bg/70 p-3.5">
-                <label className="label">Descargar modelo clasificador</label>
-                <p className="mb-2 text-[11.5px] text-zinc-500">
-                  Descarga el modelo con Ollama y lo deja como clasificador. Usa modelos sin modo thinking (p. ej.{" "}
-                  <code className="font-mono">qwen2.5:1.5b</code>).
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    className="field min-w-[180px] flex-1 font-mono !text-[12px]"
-                    value={pullModel}
-                    placeholder="qwen2.5:1.5b"
-                    onChange={(e) => setPullModel(e.target.value)}
-                  />
-                </div>
-                <div className="mt-2.5">
-                  <OllamaInstaller
-                    model={pullModel.trim() || "qwen2.5:1.5b"}
-                    buttonLabel={`Descargar ${pullModel.trim() || "qwen2.5:1.5b"} y usarlo`}
-                    onCompleted={(updated) => {
-                      if (updated) {
-                        setDraft(updated);
-                        onSaved(updated);
-                      }
-                      onRefreshHealth();
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label className="label">URL de Ollama (loopback local)</label>
-                  <input
-                    className="field font-mono !text-[12px]"
-                    value={draft.ollamaUrl}
-                    onChange={(e) => set("ollamaUrl", e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="label">Modelo clasificador</label>
-                  <input
-                    className="field font-mono !text-[12px]"
-                    value={draft.ollamaModel}
-                    onChange={(e) => set("ollamaModel", e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="label">Timeout de clasificación (ms)</label>
-                  <input
-                    className="field font-mono !text-[12px]"
-                    type="number"
-                    min={500}
-                    value={draft.ollamaTimeoutMs}
-                    onChange={(e) => set("ollamaTimeoutMs", num(e.target.value, draft.ollamaTimeoutMs))}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="label">Agente de respaldo (cuando Ollama no responde en modo Auto)</label>
-                  <select
-                    className="field"
-                    value={draft.fallbackAgent}
-                    onChange={(e) => set("fallbackAgent", e.target.value as AgentId)}
-                  >
-                    <option value="agy">Gemini (Google Antigravity · agy)</option>
-                    <option value="claude">Claude Code (claude)</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Escalones de modelos: el router lee esto en cada consulta, no hay nombres fijos en el código */}
-              <div className="space-y-4 border-t border-line pt-5">
-                <div>
-                  <div className="text-[12.5px] font-medium text-zinc-100">Escalones de modelos</div>
-                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-500">
-                    Orden de más fácil a más difícil, separado por comas; un <code className="font-mono">*</code> marca
-                    el modelo por defecto. Pulsa un modelo para añadirlo. El router solo conoce lo que pongas aquí.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="label">Quién clasifica en modo Auto</label>
-                  <div role="radiogroup" aria-label="Clasificador" className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: "haiku" as const, label: "Haiku (CLI, esfuerzo bajo)" },
-                      { id: "ollama" as const, label: "Ollama local" },
-                    ].map((o) => (
-                      <button
-                        key={o.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={draft.routerBackend === o.id}
-                        onClick={() => set("routerBackend", o.id)}
-                        className={`rounded-full border px-3 py-1 text-[12px] transition-colors ${
-                          draft.routerBackend === o.id
-                            ? "border-zinc-200 bg-zinc-100 text-zinc-900"
-                            : "border-line text-zinc-400 hover:border-line-strong hover:text-zinc-100"
-                        }`}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-1 text-[11px] text-zinc-600">
-                    Haiku hace una llamada corta a `claude` por turno en Auto: consume cuota de Claude.
-                  </p>
-                </div>
-
-                <TierEditor
-                  label="Claude"
-                  value={draft.routerTiersClaude}
-                  available={claudeModels.map((m) => ({ key: m.id, name: m.name }))}
-                  onChange={(v) => set("routerTiersClaude", v)}
                 />
-                <TierEditor
-                  label="Gemini (agy)"
-                  value={draft.routerTiersAgy}
-                  available={agyFamilies.map((f) => ({ key: f.key, name: f.name }))}
-                  onChange={(v) => set("routerTiersAgy", v)}
-                />
+              )}
 
-                <div>
-                  <label className="label">Esfuerzo del modelo que lanza el router</label>
-                  <div role="radiogroup" aria-label="Esfuerzo" className="flex gap-1.5">
-                    {EFFORT_OPTIONS.map((e) => (
-                      <button
-                        key={e}
-                        type="button"
-                        role="radio"
-                        aria-checked={draft.routerEffort === e}
-                        onClick={() => set("routerEffort", e)}
-                        className={`rounded-full border px-3 py-1 text-[12px] transition-colors ${
-                          draft.routerEffort === e
-                            ? "border-zinc-200 bg-zinc-100 text-zinc-900"
-                            : "border-line text-zinc-400 hover:border-line-strong hover:text-zinc-100"
-                        }`}
-                      >
-                        {e === "xhigh" ? "XHigh" : e.charAt(0).toUpperCase() + e.slice(1)}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-1 text-[11px] text-zinc-600">
-                    Si una familia no tiene ese esfuerzo se usa Medium, o la primera variante disponible.
-                  </p>
-                </div>
+              {tab === "display" && (
+                <>
+                  <Section title={t("Tamaño")}>
+                    <Row
+                      stacked
+                      title={t("Zoom de la interfaz")}
+                      description={t("Escala toda la interfaz a la vez. Recomendado: {zoom} %. Se guarda en este equipo.", { zoom: UI_ZOOM_DEFAULT })}
+                    >
+                      <Choice
+                        label={t("Zoom de la interfaz")}
+                        value={uiZoom}
+                        options={UI_ZOOM_OPTIONS.map((v) => ({ id: v, label: `${v}%` }))}
+                        onChange={(v) => {
+                          setUiZoom(v);
+                          saveUiZoom(v);
+                        }}
+                      />
+                    </Row>
+                  </Section>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="label">Cuándo usar Claude</label>
-                    <textarea
-                      className="field min-h-[72px] resize-y !text-[12px]"
-                      value={draft.routerNotesClaude}
-                      onChange={(e) => set("routerNotesClaude", e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="label">Cuándo usar Gemini</label>
-                    <textarea
-                      className="field min-h-[72px] resize-y !text-[12px]"
-                      value={draft.routerNotesAgy}
-                      onChange={(e) => set("routerNotesAgy", e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+                  <Section title="Movimiento">
+                    <Row
+                      title={t("Forzar animaciones visuales")}
+                      description={t("Mantiene las transiciones y el Border Beam aunque el sistema tenga activado prefers-reduced-motion. Hay que guardar.")}
+                    >
+                      <Switch label={t("Forzar animaciones visuales")} checked={draft.forceAnimations} onChange={(v) => set("forceAnimations", v)} />
+                    </Row>
+                    <Row
+                      title={t("Mostrar coste por turno")}
+                      description={t("Enseña el coste en USD al final de cada respuesta. Apagado por defecto.")}
+                    >
+                      <Switch label={t("Mostrar coste por turno")} checked={draft.showTurnCost} onChange={(v) => set("showTurnCost", v)} />
+                    </Row>
+                  </Section>
+                </>
+              )}
 
-          {tab === "claude" && (
-            <div className="space-y-5">
-              {/* Estado y versión de claude CLI */}
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-bg p-3.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[12.5px] font-medium text-zinc-100">
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        health?.claude.found ? "bg-emerald-400" : "bg-red-400"
-                      }`}
-                    />
-                    <span>Claude Code CLI</span>
-                    {health?.claude.version && (
-                      <span className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300">
-                        {health.claude.version}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
-                    {health?.claude.found
-                      ? health.claude.path ?? "Detectado en PATH"
-                      : health?.claude.error ?? "No detectado en el PATH del sistema"}
-                  </p>
-                </div>
-                <button type="button" className="btn btn-outline shrink-0" onClick={onRefreshHealth}>
-                  <RefreshCw size={11.5} />
-                  <span>Verificar CLI</span>
-                </button>
-              </div>
-
-              {/* Modelo por defecto */}
-              <div>
-                <label className="label">Modelo por defecto para Claude</label>
-                <div className="space-y-2">
-                  <select
-                    className="field font-mono !text-[12px]"
-                    value={customClaudeModel || !isPresetClaude ? "__custom__" : draft.claudeDefaultModel}
-                    onChange={(e) => {
-                      if (e.target.value === "__custom__") {
-                        setCustomClaudeModel(true);
-                      } else {
-                        setCustomClaudeModel(false);
-                        set("claudeDefaultModel", e.target.value);
+              {tab === "router" && (
+                <>
+                  <Section title={t("Estado")}>
+                    <Row
+                      title={
+                        <>
+                          {dot(routerOk ? "bg-emerald-400" : "bg-amber-400")}
+                          {router.title}
+                        </>
                       }
-                    }}
-                  >
-                    <option value="">Automático (según router: haiku / sonnet / opus)</option>
-                    {claudeModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                    <option value="__custom__">Personalizado…</option>
-                  </select>
+                      description={router.detail}
+                    >
+                      <button type="button" className="btn btn-outline shrink-0" onClick={onRefreshHealth}>
+                        <RefreshCw size={11.5} />
+                        <span>{t("Comprobar")}</span>
+                      </button>
+                    </Row>
+                  </Section>
 
-                  {customClaudeModel && (
-                    <input
-                      className="field font-mono !text-[12px]"
-                      value={draft.claudeDefaultModel}
-                      placeholder="Ej. sonnet o un ID completo"
-                      onChange={(e) => set("claudeDefaultModel", e.target.value)}
-                    />
-                  )}
-                </div>
-                <p className="mt-1 text-[11px] text-zinc-600">
-                  Si se deja en Automático, el router elige entre <code className="font-mono">haiku</code>,{" "}
-                  <code className="font-mono">sonnet</code> y <code className="font-mono">opus</code> según la complejidad del prompt.
-                </p>
-              </div>
-
-              {/* Modo de permisos */}
-              <div>
-                <label className="label">Modo de permisos (`--permission-mode`)</label>
-                <select
-                  className="field font-mono !text-[12px]"
-                  value={draft.claudePermissionMode}
-                  onChange={(e) =>
-                    set("claudePermissionMode", e.target.value as Settings["claudePermissionMode"])
-                  }
-                >
-                  {CLAUDE_MODES.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {m.title}
-                    </option>
-                  ))}
-                </select>
-                {selectedClaudeMode && (
-                  <p className="mt-1.5 rounded-lg border border-line bg-bg/70 px-3 py-2 text-[11.5px] leading-relaxed text-zinc-400">
-                    {selectedClaudeMode.desc}
-                  </p>
-                )}
-              </div>
-
-              {/* Streaming palabra a palabra + Timeout máximo */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-bg p-3.5">
-                  <div>
-                    <div className="text-[12px] font-medium text-zinc-100">Streaming parcial</div>
-                    <p className="mt-0.5 font-mono text-[10.5px] text-zinc-500">
-                      --include-partial-messages
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={draft.claudeIncludePartialMessages}
-                    onClick={() => set("claudeIncludePartialMessages", !draft.claudeIncludePartialMessages)}
-                    className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors ${
-                      draft.claudeIncludePartialMessages
-                        ? "border-claude/50 bg-claude/30"
-                        : "border-line bg-panel"
-                    }`}
-                  >
-                    <span
-                      className={`block h-3.5 w-3.5 rounded-full transition-transform ${
-                        draft.claudeIncludePartialMessages
-                          ? "translate-x-4 bg-claude"
-                          : "translate-x-0.5 bg-zinc-500"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                <div>
-                  <label className="label">Timeout máximo por turno (s)</label>
-                  <input
-                    className="field font-mono !text-[12px]"
-                    type="number"
-                    min={5}
-                    max={7200}
-                    value={draft.runTimeoutSec}
-                    onChange={(e) => set("runTimeoutSec", num(e.target.value, draft.runTimeoutSec))}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {tab === "agy" && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-bg p-3.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[12.5px] font-medium text-zinc-100">
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        health?.agy.found ? "bg-emerald-400" : "bg-red-400"
-                      }`}
-                    />
-                    <span>CLI Antigravity (`agy models`)</span>
-                  </div>
-                  <p className="mt-0.5 text-[11.5px] text-zinc-500">
-                    {!health?.agy.found
-                      ? "El binario `agy` no se detectó en el PATH del sistema."
-                      : agyFamilies.length > 0
-                        ? `${agyFamilies.length} modelos detectados en tu cuenta, agrupados por familia.`
-                        : "Consulta `agy models` para ver los modelos de tu cuenta."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-outline shrink-0"
-                  onClick={() => void loadModels(true)}
-                  disabled={loadingModels || !health?.agy.found}
-                >
-                  {loadingModels ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={11.5} />}
-                  <span>Cargar modelos</span>
-                </button>
-              </div>
-
-              {modelsError && (
-                <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[12px] text-red-300">
-                  {modelsError}
-                </div>
+                  <Section title={t("Cómo decide")}>
+                    <Row
+                      stacked
+                      title={t("Quién clasifica en modo Auto")}
+                      description={t("Haiku hace una llamada corta a `claude` por turno en Auto: consume cuota de Claude.")}
+                    >
+                      <Choice
+                        label={t("Clasificador")}
+                        value={draft.routerBackend}
+                        options={[
+                          { id: "haiku", label: "Haiku (CLI, esfuerzo bajo)" },
+                          { id: "ollama", label: "Ollama local" },
+                        ]}
+                        onChange={(v) => set("routerBackend", v)}
+                      />
+                    </Row>
+                    {draft.routerBackend === "ollama" ? (
+                      <Row title={t("Agente de respaldo")} description={t("Se usa cuando Ollama no responde o devuelve algo inválido.")}>
+                        <select
+                          aria-label={t("Agente de respaldo")}
+                          className="field !w-[260px]"
+                          value={draft.fallbackAgent}
+                          onChange={(e) => set("fallbackAgent", e.target.value as AgentId)}
+                        >
+                          <option value="agy">Gemini (Google Antigravity · agy)</option>
+                          <option value="claude">Claude Code (claude)</option>
+                        </select>
+                      </Row>
+                    ) : (
+                      <Row title={t("Agente de respaldo")} description={t("Con Haiku, si el clasificador falla Auto usa Gemini (agy).")} />
+                    )}
+                    <Row
+                      stacked
+                      title={t("Esfuerzo del modelo que lanza el router")}
+                      description={t("Si una familia no tiene ese esfuerzo se usa Medium, o la primera variante disponible.")}
+                    >
+                      <Choice
+                        label="Esfuerzo"
+                        value={draft.routerEffort}
+                        options={EFFORT_OPTIONS.map((e) => ({ id: e, label: e === "xhigh" ? "XHigh" : e.charAt(0).toUpperCase() + e.slice(1) }))}
+                        onChange={(v) => set("routerEffort", v)}
+                      />
+                    </Row>
+                  </Section>
+                </>
               )}
 
-              {agyFamilies.length > 0 && (
-                <div className="max-h-[220px] space-y-1.5 overflow-y-auto rounded-xl border border-line bg-bg p-3">
-                  {agyFamilies.map((f) => (
-                    <div key={f.key} className="flex items-baseline justify-between gap-3 text-[12px]">
-                      <span className="truncate text-zinc-300">{f.name}</span>
-                      <span className="shrink-0 font-mono text-[10.5px] text-zinc-600">
-                        {f.variants.map((v) => v.effort ?? "único").join(" · ")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+              {/* El router lee los escalones en cada consulta: no hay nombres de modelo fijos en el código. */}
+              {tab === "tiers" && (
+                <>
+                  <p className="text-[11.5px] leading-relaxed text-zinc-500">
+                    {t("Orden de más fácil a más difícil, separado por comas; un")} <code className="font-mono">*</code> {t("marca el modelo")}
+                    {t("por defecto. Pulsa un modelo para añadirlo. El router solo conoce lo que pongas aquí.")}
+                  </p>
+                  <Section title="Claude">
+                    <Row stacked>
+                      <TierEditor
+                        label={t("Modelos, de fácil a difícil")}
+                        value={draft.routerTiersClaude}
+                        available={claudeModels.map((m) => ({ key: m.id, name: m.name }))}
+                        onChange={(v) => set("routerTiersClaude", v)}
+                      />
+                    </Row>
+                    <Row stacked title={t("Cuándo usar Claude")}>
+                      <textarea
+                        aria-label={t("Cuándo usar Claude")}
+                        className="field min-h-[72px] resize-y !text-[12px]"
+                        value={draft.routerNotesClaude}
+                        onChange={(e) => set("routerNotesClaude", e.target.value)}
+                      />
+                    </Row>
+                  </Section>
+                  <Section title="Gemini (agy)">
+                    <Row stacked>
+                      <TierEditor
+                        label={t("Modelos, de fácil a difícil")}
+                        value={draft.routerTiersAgy}
+                        available={agyFamilies.map((f) => ({ key: f.key, name: f.name }))}
+                        onChange={(v) => set("routerTiersAgy", v)}
+                      />
+                    </Row>
+                    <Row stacked title={t("Cuándo usar Gemini")}>
+                      <textarea
+                        aria-label={t("Cuándo usar Gemini")}
+                        className="field min-h-[72px] resize-y !text-[12px]"
+                        value={draft.routerNotesAgy}
+                        onChange={(e) => set("routerNotesAgy", e.target.value)}
+                      />
+                    </Row>
+                  </Section>
+                </>
               )}
-              <p className="text-[11.5px] text-zinc-600">
-                Qué modelos usa el router en modo Auto se configura en Router &amp; Ollama → Escalones de modelos.
-              </p>
 
-              <div>
-                <label className="label">Modo Antigravity (`--mode`)</label>
-                <select
-                  className="field font-mono !text-[12px]"
-                  value={draft.agyMode}
-                  onChange={(e) => set("agyMode", e.target.value as Settings["agyMode"])}
-                >
-                  {AGY_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
+              {tab === "ollama" && (
+                <>
+                  <Section title={t("Instalación")}>
+                    <Row
+                      title={o && o.models.length > 0 ? t("Modelos locales") : t("Sin modelos locales detectados")}
+                      description={o && o.models.length > 0 ? o.models.join(" · ") : undefined}
+                    >
+                      <button type="button" className="btn btn-outline shrink-0" onClick={onRefreshHealth}>
+                        <RefreshCw size={11.5} />
+                        <span>{t("Comprobar")}</span>
+                      </button>
+                    </Row>
+                    {!routerOk && (
+                      <Row stacked title={t("Instalación y descarga automática")}>
+                        <OllamaInstaller
+                          model={draft.ollamaModel || "qwen3:4b"}
+                          buttonLabel={t("Instalar Ollama + {model}", { model: draft.ollamaModel || "qwen3:4b" })}
+                          onCompleted={(updated) => {
+                            if (updated) {
+                              setDraft(updated);
+                              onSaved(updated);
+                            }
+                            onRefreshHealth();
+                          }}
+                        />
+                      </Row>
+                    )}
+                    <Row
+                      stacked
+                      title={t("Descargar modelo clasificador")}
+                      description={t("Lo descarga con Ollama y lo deja como clasificador. Usa modelos sin modo thinking (p. ej. qwen2.5:1.5b).")}
+                    >
+                      <input
+                        aria-label={t("Modelo a descargar")}
+                        className="field mb-2.5 font-mono !text-[12px]"
+                        value={pullModel}
+                        placeholder="qwen2.5:1.5b"
+                        onChange={(e) => setPullModel(e.target.value)}
+                      />
+                      <OllamaInstaller
+                        model={pullModel.trim() || "qwen2.5:1.5b"}
+                        buttonLabel={`Descargar ${pullModel.trim() || "qwen2.5:1.5b"} y usarlo`}
+                        onCompleted={(updated) => {
+                          if (updated) {
+                            setDraft(updated);
+                            onSaved(updated);
+                          }
+                          onRefreshHealth();
+                        }}
+                      />
+                    </Row>
+                  </Section>
 
-          {error && (
-            <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[12px] text-red-300">
-              {error}
+                  <Section title={t("Conexión")}>
+                    <Row title={t("URL de Ollama")} description="Solo direcciones locales (loopback).">
+                      <input
+                        aria-label={t("URL de Ollama")}
+                        className="field !w-[280px] font-mono !text-[12px]"
+                        value={draft.ollamaUrl}
+                        onChange={(e) => set("ollamaUrl", e.target.value)}
+                      />
+                    </Row>
+                    <Row title={t("Modelo clasificador")}>
+                      <input
+                        aria-label={t("Modelo clasificador")}
+                        className="field !w-[280px] font-mono !text-[12px]"
+                        value={draft.ollamaModel}
+                        onChange={(e) => set("ollamaModel", e.target.value)}
+                      />
+                    </Row>
+                    <Row title={t("Timeout de clasificación")} description="En milisegundos.">
+                      <input
+                        aria-label={t("Timeout de clasificación en milisegundos")}
+                        className="field !w-[120px] font-mono !text-[12px]"
+                        type="number"
+                        min={500}
+                        value={draft.ollamaTimeoutMs}
+                        onChange={(e) => set("ollamaTimeoutMs", num(e.target.value, draft.ollamaTimeoutMs))}
+                      />
+                    </Row>
+                  </Section>
+                </>
+              )}
+
+              {tab === "claude" && (
+                <>
+                  <Section title={t("Estado")}>
+                    <Row
+                      title={
+                        <>
+                          {dot(health?.claude.found ? "bg-emerald-400" : "bg-red-400")}
+                          Claude Code CLI
+                          {health?.claude.version && (
+                            <span className="ml-2 rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300">
+                              {health.claude.version}
+                            </span>
+                          )}
+                        </>
+                      }
+                      description={
+                        <span className="break-all font-mono text-[11px]">
+                          {health?.claude.found
+                            ? health.claude.path ?? "Detectado en PATH"
+                            : health?.claude.error ?? t("No detectado en el PATH del sistema")}
+                        </span>
+                      }
+                    >
+                      <button type="button" className="btn btn-outline shrink-0" onClick={onRefreshHealth}>
+                        <RefreshCw size={11.5} />
+                        <span>{t("Verificar CLI")}</span>
+                      </button>
+                    </Row>
+                  </Section>
+
+                  <Section title={t("Modelo")}>
+                    <Row
+                      stacked
+                      title={t("Modelo por defecto")}
+                      description={t("En Automático, el router elige entre haiku, sonnet y opus según la complejidad del prompt.")}
+                    >
+                      <div className="space-y-2">
+                        <select
+                          aria-label={t("Modelo por defecto para Claude")}
+                          className="field font-mono !text-[12px]"
+                          value={customClaudeModel || !isPresetClaude ? "__custom__" : draft.claudeDefaultModel}
+                          onChange={(e) => {
+                            if (e.target.value === "__custom__") {
+                              setCustomClaudeModel(true);
+                            } else {
+                              setCustomClaudeModel(false);
+                              set("claudeDefaultModel", e.target.value);
+                            }
+                          }}
+                        >
+                          <option value="">{t("Automático (según router: haiku / sonnet / opus)")}</option>
+                          {claudeModels.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                            </option>
+                          ))}
+                          <option value="__custom__">Personalizado…</option>
+                        </select>
+                        {customClaudeModel && (
+                          <input
+                            aria-label={t("ID de modelo personalizado")}
+                            className="field font-mono !text-[12px]"
+                            value={draft.claudeDefaultModel}
+                            placeholder="Ej. sonnet o un ID completo"
+                            onChange={(e) => set("claudeDefaultModel", e.target.value)}
+                          />
+                        )}
+                      </div>
+                    </Row>
+                  </Section>
+
+                  <Section title={t("Ejecución")}>
+                    <Row stacked title={t("Modo de permisos (--permission-mode)")} description={selectedClaudeMode?.desc}>
+                      <select
+                        aria-label={t("Modo de permisos")}
+                        className="field font-mono !text-[12px]"
+                        value={draft.claudePermissionMode}
+                        onChange={(e) => set("claudePermissionMode", e.target.value as Settings["claudePermissionMode"])}
+                      >
+                        {CLAUDE_MODES().map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.title}
+                          </option>
+                        ))}
+                      </select>
+                    </Row>
+                    <Row title="Streaming parcial" description={t("Muestra la respuesta palabra a palabra (--include-partial-messages).")}>
+                      <Switch
+                        label="Streaming parcial"
+                        checked={draft.claudeIncludePartialMessages}
+                        onChange={(v) => set("claudeIncludePartialMessages", v)}
+                      />
+                    </Row>
+                  </Section>
+                </>
+              )}
+
+              {tab === "agy" && (
+                <>
+                  <Section title={t("Estado y modelos")}>
+                    <Row
+                      title={
+                        <>
+                          {dot(health?.agy.found ? "bg-emerald-400" : "bg-red-400")}
+                          Antigravity CLI
+                        </>
+                      }
+                      description={
+                        !health?.agy.found
+                          ? t("El binario `agy` no se detectó en el PATH del sistema.")
+                          : agyFamilies.length > 0
+                            ? t("{n} modelos detectados en tu cuenta, agrupados por familia.", { n: agyFamilies.length })
+                            : t("Consulta `agy models` para ver los modelos de tu cuenta.")
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="btn btn-outline shrink-0"
+                        onClick={() => void loadModels(true)}
+                        disabled={loadingModels || !health?.agy.found}
+                      >
+                        {loadingModels ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={11.5} />}
+                        <span>{t("Cargar modelos")}</span>
+                      </button>
+                    </Row>
+                    {modelsError && <Row description={<span className="text-red-300">{modelsError}</span>} />}
+                    {agyFamilies.length > 0 && (
+                      <div className="max-h-[220px] space-y-1.5 overflow-y-auto p-3.5">
+                        {agyFamilies.map((f) => (
+                          <div key={f.key} className="flex items-baseline justify-between gap-3 text-[12px]">
+                            <span className="truncate text-zinc-300">{f.name}</span>
+                            <span className="shrink-0 font-mono text-[10.5px] text-zinc-600">
+                              {f.variants.map((v) => v.effort ?? t("único")).join(" · ")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Section>
+
+                  <Section title={t("Modelo")}>
+                    <Row
+                      stacked
+                      title={t("Modelo por defecto")}
+                      description={t("Automático deja que el router elija entre los escalones de Modo Auto → Modelos. Si eliges uno, se usa siempre.")}
+                    >
+                      <div className="space-y-2">
+                        <select
+                          aria-label={t("Modelo por defecto para Gemini")}
+                          className="field font-mono !text-[12px]"
+                          value={customAgyModel || !isPresetAgy ? "__custom__" : draft.agyDefaultModel}
+                          onChange={(e) => {
+                            if (e.target.value === "__custom__") {
+                              setCustomAgyModel(true);
+                            } else {
+                              setCustomAgyModel(false);
+                              set("agyDefaultModel", e.target.value);
+                            }
+                          }}
+                        >
+                          <option value="">{t("Automático (según router)")}</option>
+                          {agyFamilies.map((f) => (
+                            <optgroup key={f.key} label={f.name}>
+                              {f.variants.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.effort ? `${f.name} · ${v.effort}` : f.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))}
+                          <option value="__custom__">Personalizado…</option>
+                        </select>
+                        {(customAgyModel || !isPresetAgy) && (
+                          <input
+                            aria-label={t("ID de modelo personalizado de Gemini")}
+                            className="field font-mono !text-[12px]"
+                            value={draft.agyDefaultModel}
+                            placeholder="Ej. gemini-4-neon-medium"
+                            onChange={(e) => set("agyDefaultModel", e.target.value)}
+                          />
+                        )}
+                      </div>
+                    </Row>
+                  </Section>
+
+                  <Section title={t("Ejecución")}>
+                    <Row stacked title="Modo (--mode)" description={selectedAgyMode?.desc}>
+                      <select
+                        aria-label="Modo Antigravity"
+                        className="field font-mono !text-[12px]"
+                        value={draft.agyMode}
+                        onChange={(e) => set("agyMode", e.target.value as Settings["agyMode"])}
+                      >
+                        {AGY_MODES().map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.title}
+                          </option>
+                        ))}
+                      </select>
+                    </Row>
+                    <Row title={t("Sin streaming parcial")} description={t("Antigravity devuelve la respuesta completa; el ajuste de streaming es solo de Claude Code.")} />
+                  </Section>
+                </>
+              )}
+
+              {tab === "contact" && (
+                <Section title={t("Dónde encontrarme")}>
+                  <a
+                    href="https://github.com/ballestitaa"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="flex items-center gap-3 p-3.5 text-zinc-200 transition-colors hover:bg-bg"
+                  >
+                    <GithubMark size={20} />
+                    <span className="flex flex-col">
+                      <span className="text-[13px] font-medium">GitHub</span>
+                      <span className="font-mono text-[11.5px] text-zinc-500">github.com/ballestitaa</span>
+                    </span>
+                  </a>
+                  <a
+                    href="mailto:plvsvltra@ballestitaa.dev"
+                    className="flex items-center gap-3 p-3.5 text-zinc-200 transition-colors hover:bg-bg"
+                  >
+                    <Mail size={20} />
+                    <span className="flex flex-col">
+                      <span className="text-[13px] font-medium">Correo</span>
+                      <span className="font-mono text-[11.5px] text-zinc-500">plvsvltra@ballestitaa.dev</span>
+                    </span>
+                  </a>
+                </Section>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
         {/* Pie */}
         <div className="flex shrink-0 items-center justify-between border-t border-line bg-bg/40 px-5 py-3">
           <span className="font-mono text-[11px] text-zinc-600">
-            {dirty ? `${Object.keys(changed).length} cambio(s) pendiente(s)` : "Sin cambios pendientes"}
+            {dirty
+              ? `${Object.keys(changed).length} cambio(s) pendiente(s)`
+              : instant
+                ? t("Los cambios se aplican al momento")
+                : t("Sin cambios pendientes")}
           </span>
           <div className="flex items-center gap-2">
             <button type="button" className="btn" onClick={onClose}>
-              Cancelar
+              {dirty ? t("Cancelar") : t("Cerrar")}
             </button>
-            <button
-              type="button"
-              className="btn btn-primary !px-3.5"
-              disabled={!dirty || saving}
-              onClick={() => void save()}
-            >
-              {saving ? "Guardando…" : "Guardar cambios"}
+            <button type="button" className="btn btn-primary !px-3.5" disabled={!dirty || saving} onClick={() => void save()}>
+              {saving ? t("Guardando…") : t("Guardar cambios")}
             </button>
           </div>
         </div>

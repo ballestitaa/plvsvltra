@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -32,7 +33,7 @@ export function WindowControls() {
       </button>
       <button
         type="button"
-        aria-label="Cerrar"
+        aria-label={t("Cerrar")}
         className={`${base} hover:!bg-red-600 hover:!text-white`}
         onClick={() => void getCurrentWindow().close()}
       >

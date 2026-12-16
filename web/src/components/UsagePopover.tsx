@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ChevronDown, Clock, RefreshCw, Terminal } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -20,14 +21,14 @@ function formatCompactTokens(n: number): string {
 }
 
 function formatRelativeSeconds(checkedAt: number | null, now: number): string {
-  if (!checkedAt) return "Sin consultar aún";
+  if (!checkedAt) return t("Sin consultar aún");
   const sec = Math.max(0, Math.floor((now - checkedAt) / 1000));
-  if (sec < 3) return "Actualizado ahora mismo";
-  if (sec < 60) return `Actualizado hace ${sec}s`;
+  if (sec < 3) return t("Actualizado ahora mismo");
+  if (sec < 60) return t("Actualizado hace {n}s", { n: sec });
   const min = Math.floor(sec / 60);
-  if (min < 60) return `Actualizado hace ${min}m`;
+  if (min < 60) return t("Actualizado hace {n}m", { n: min });
   const hr = Math.floor(min / 60);
-  return `Actualizado hace ${hr}h`;
+  return t("Actualizado hace {n}h", { n: hr });
 }
 
 /** Mini anillo circular de 14px para la píldora de la barra superior. */
@@ -179,11 +180,21 @@ function RadialGauge({
           {percent !== null ? `${percent}%` : loading ? "…" : "—"}
         </span>
         <span className="mt-1 text-[9px] font-medium uppercase tracking-[0.08em] text-zinc-500">
-          {percent !== null ? "restante" : "cuota"}
+          {percent !== null ? t("restante") : t("cuota")}
         </span>
       </div>
     </div>
   );
+}
+
+/** Traduce las etiquetas que llegan del servidor (parseadas de la salida de los CLI). */
+function quotaLabel(s: string): string {
+  return t(s);
+}
+
+function resetLabel(s: string): string {
+  const m = s.match(/^en (.+)$/);
+  return m ? t("en {x}", { x: m[1] ?? "" }) : s;
 }
 
 function WindowBar({
@@ -203,9 +214,9 @@ function WindowBar({
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="truncate text-zinc-400">{label}</span>
-        <span className="shrink-0 font-mono text-[11px] text-zinc-200" title={`${usedPercent}% usado`}>
-          {remainingPercent}% <span className="text-[10px] text-zinc-500">libre</span>
+        <span className="truncate text-zinc-400">{quotaLabel(label)}</span>
+        <span className="shrink-0 font-mono text-[11px] text-zinc-200" title={t("{n}% usado", { n: usedPercent })}>
+          {remainingPercent}% <span className="text-[10px] text-zinc-500">{t("libre")}</span>
         </span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
@@ -221,7 +232,7 @@ function WindowBar({
         <div className="flex items-center gap-1 text-[10px] text-zinc-500">
           <Clock size={9.5} className="shrink-0 opacity-75" />
           <span className="truncate" title={resetText}>
-            Reset {resetText}
+            {t("Reset")} {resetLabel(resetText)}
           </span>
         </div>
       )}
@@ -257,9 +268,9 @@ function ProviderQuotaCard({
                 {quota.stale && (
                   <span
                     className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.2 font-mono text-[9px] text-amber-300"
-                    title={quota.error ?? "Mostrando última lectura válida en caché"}
+                    title={quota.error ?? t("Mostrando última lectura válida en caché")}
                   >
-                    caché
+                    {t("caché")}
                   </span>
                 )}
               </div>
@@ -311,16 +322,16 @@ function ProviderQuotaCard({
           </div>
         ) : (
           <p className="mt-1 text-center text-[11px] text-zinc-500">
-            {loading ? "Consultando CLI oficial…" : "Pulsa refrescar para leer la cuota."}
+            {loading ? t("Consultando CLI oficial…") : t("Pulsa refrescar para leer la cuota.")}
           </p>
         )}
       </div>
 
       {/* Pie complementario: runs y tokens acumulados localmente en SQLite */}
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2 font-mono text-[10px] text-zinc-500">
-        <span>{runTotals.runs} {runTotals.runs === 1 ? "turno local" : "turnos locales"}</span>
-        <span title={`Entrada: ${runTotals.inputTokens} · Salida: ${runTotals.outputTokens}`}>
-          {runTotals.totalTokens > 0 ? `${formatCompactTokens(runTotals.totalTokens)} tok` : "0 tok"}
+        <span>{runTotals.runs} {runTotals.runs === 1 ? t("turno local") : t("turnos locales")}</span>
+        <span title={t("Entrada: {input} · Salida: {output}", { input: runTotals.inputTokens, output: runTotals.outputTokens })}>
+          {runTotals.totalTokens > 0 ? `${formatCompactTokens(runTotals.totalTokens)} ${t("tok")}` : t("0 tok")}
           {runTotals.costUsd > 0 ? ` · $${runTotals.costUsd.toFixed(2)}` : ""}
         </span>
       </div>
@@ -384,14 +395,14 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
         onClick={handleTriggerClick}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="Ver cuota en vivo de Claude Code y Antigravity (/usage)"
+        title={t("Ver cuota en vivo de Claude Code y Antigravity (/usage)")}
         className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
           open
             ? "border-line-strong bg-panel text-zinc-100"
             : "border-line bg-transparent text-zinc-300 hover:border-line-strong hover:bg-panel hover:text-zinc-100"
         }`}
       >
-        <span className="inline-flex items-center gap-1.5" title="Cuota restante en Claude Code">
+        <span className="inline-flex items-center gap-1.5" title={t("Cuota restante en Claude Code")}>
           <MiniRadialRing percent={claudePct} color="var(--accent-claude)" loading={loading} agent="claude" />
           <span
             className={`font-mono text-[11px] ${
@@ -404,7 +415,7 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
 
         <span className="h-3 w-px bg-white/[0.09]" aria-hidden="true" />
 
-        <span className="inline-flex items-center gap-1.5" title="Cuota restante en Antigravity (Gemini)">
+        <span className="inline-flex items-center gap-1.5" title={t("Cuota restante en Antigravity (Gemini)")}>
           <MiniRadialRing percent={agyPct} color="var(--accent-gemini)" loading={loading} agent="agy" />
           <span
             className={`font-mono text-[11px] ${
@@ -421,7 +432,7 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
         {open && (
           <motion.div
             role="dialog"
-            aria-label="Cuota en vivo de agentes CLI"
+            aria-label={t("Cuota en vivo de agentes CLI")}
             initial={{ opacity: 0, y: -6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.985 }}
@@ -433,11 +444,11 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
             <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-[12.5px] font-semibold tracking-tight text-zinc-100">Cuota en vivo</h3>
+                  <h3 className="text-[12.5px] font-semibold tracking-tight text-zinc-100">{t("Cuota en vivo")}</h3>
                   {loading && (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-zinc-300">
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-gemini" />
-                      Consultando `/usage`…
+                      {t("Consultando `/usage`…")}
                     </span>
                   )}
                 </div>
@@ -450,11 +461,11 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
                 type="button"
                 onClick={onRefresh}
                 disabled={loading}
-                title="Refrescar cuota ejecutando /usage en ambos CLI"
+                title={t("Refrescar cuota ejecutando /usage en ambos CLI")}
                 className="btn btn-outline h-7 px-2.5 text-[11.5px]"
               >
                 <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-                <span>Refrescar</span>
+                <span>{t("Refrescar")}</span>
               </button>
             </div>
 
@@ -467,7 +478,7 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
                 </>
               ) : (
                 <div className="col-span-2 py-8 text-center font-mono text-[11.5px] text-zinc-500">
-                  Consultando `/usage` en Claude Code y Antigravity…
+                  {t("Consultando `/usage` en Claude Code y Antigravity…")}
                 </div>
               )}
             </div>
@@ -483,7 +494,7 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
                 >
                   <span className="inline-flex items-center gap-1.5 font-mono">
                     <Terminal size={11.5} />
-                    <span>Salida cruda de los CLI (`claude /usage` · `agy usage`)</span>
+                    <span>{t("Salida cruda de los CLI (`claude /usage` · `agy usage`)")}</span>
                   </span>
                   <ChevronDown
                     size={13}

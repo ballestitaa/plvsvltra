@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { motion } from "framer-motion";
 import { CheckCircle2, Download, Loader2, Square, Terminal, XCircle } from "lucide-react";
 import { useRef, useState } from "react";
@@ -6,7 +7,7 @@ import type { OllamaSetupEvent, Settings } from "../types";
 
 export function OllamaInstaller({
   model = "qwen3:4b",
-  buttonLabel = "Instalar Ollama + qwen3:4b automáticamente",
+  buttonLabel = t("Instalar Ollama + qwen3:4b automáticamente"),
   onCompleted,
 }: {
   model?: string;
@@ -31,7 +32,7 @@ export function OllamaInstaller({
     setStatus("idle");
     setError(null);
     setPercent(null);
-    setStepMsg("Preparando instalación de Ollama…");
+    setStepMsg(t("Preparando instalación de Ollama…"));
     setLogs("");
 
     try {
@@ -49,11 +50,11 @@ export function OllamaInstaller({
             if (ev.ok) {
               setStatus("done");
               setPercent(100);
-              setStepMsg("Ollama y el modelo están listos.");
+              setStepMsg(t("Ollama y el modelo están listos."));
               onCompleted(ev.settings);
             } else {
               setStatus("error");
-              setError(ev.error ?? "Error durante la instalación.");
+              setError(ev.error ?? t("Error durante la instalación."));
             }
           }
         },
@@ -71,7 +72,7 @@ export function OllamaInstaller({
   function cancel() {
     abortRef.current?.abort();
     setRunning(false);
-    setStepMsg("Instalación cancelada.");
+    setStepMsg(t("Instalación cancelada."));
   }
 
   return (
@@ -93,7 +94,7 @@ export function OllamaInstaller({
             className="btn btn-danger !px-3 !py-2 text-[12px]"
           >
             <Square size={11} fill="currentColor" />
-            <span>Cancelar instalación</span>
+            <span>{t("Cancelar instalación")}</span>
           </button>
         )}
 
@@ -104,7 +105,7 @@ export function OllamaInstaller({
             className="btn btn-outline !px-2.5 !py-1.5 text-[11px]"
           >
             <Terminal size={11.5} />
-            <span>{showLogs ? "Ocultar log" : "Ver log"}</span>
+            <span>{showLogs ? t("Ocultar log") : t("Ver log")}</span>
           </button>
         )}
       </div>

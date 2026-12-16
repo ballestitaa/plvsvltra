@@ -1,3 +1,4 @@
+import { setLang, t } from "./lib/i18n";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { AlertCircle, GitBranch, PanelRight, X } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -128,7 +129,7 @@ export default function App() {
   const running = live !== null && live.phase !== "finished" && !live.lost;
   const slashCommands = useMemo(() => getActiveSlashCommands(appearance.enabledPacks), [appearance.enabledPacks]);
   const activeThemeName = useMemo(
-    () => THEME_PRESETS.find((t) => t.id === appearance.presetId)?.name ?? "Noir",
+    () => THEME_PRESETS().find((t) => t.id === appearance.presetId)?.name ?? "Noir",
     [appearance.presetId],
   );
 
@@ -343,9 +344,9 @@ export default function App() {
 
   async function deleteProject(p: Project) {
     const ok = await ask({
-      title: "Quitar proyecto",
-      message: `¿Quitar "${p.name}" de PlvsVltra?\nNo se borra la carpeta ni su contenido.`,
-      okLabel: "Quitar",
+      title: t("Quitar proyecto"),
+      message: t("¿Quitar {name} de PlvsVltra?\nNo se borra la carpeta ni su contenido.", { name: `"${p.name}"` }),
+      okLabel: t("Quitar"),
       danger: true,
     });
     if (!ok) return;
@@ -362,54 +363,54 @@ export default function App() {
   async function createThread(isolation: Isolation): Promise<Thread | null> {
     if (!projectId) return null;
     try {
-      const t = await api.createThread(projectId, { mode, isolation });
-      setThreads((prev) => [t, ...prev]);
-      setThreadId(t.id);
-      return t;
+      const created = await api.createThread(projectId, { mode, isolation });
+      setThreads((prev) => [created, ...prev]);
+      setThreadId(created.id);
+      return created;
     } catch (e) {
       notify(errText(e));
       return null;
     }
   }
 
-  async function deleteThread(t: Thread) {
+  async function deleteThread(target: Thread) {
     const ok = await ask({
-      title: "Eliminar hilo",
-      message: `¿Eliminar el hilo "${t.title}"?`,
-      okLabel: "Eliminar",
+      title: t("Eliminar hilo"),
+      message: t("¿Eliminar el hilo {title}?", { title: `"${target.title}"` }),
+      okLabel: t("Eliminar"),
       danger: true,
     });
     if (!ok) return;
     const opts: { removeWorktree?: boolean; force?: boolean } = {};
-    if (t.isolation === "worktree") {
+    if (target.isolation === "worktree") {
       opts.removeWorktree = await ask({
-        title: "Carpeta de trabajo",
+        title: t("Carpeta de trabajo"),
         message:
-          "Este hilo usa un git worktree.\n¿Eliminar también su carpeta de trabajo? La rama git se conserva.",
-        okLabel: "Eliminar carpeta",
-        cancelLabel: "Conservar carpeta",
+          t("Este hilo usa un git worktree.\n¿Eliminar también su carpeta de trabajo? La rama git se conserva."),
+        okLabel: t("Eliminar carpeta"),
+        cancelLabel: t("Conservar carpeta"),
         danger: true,
       });
     }
     try {
       try {
-        await api.deleteThread(t.id, opts);
+        await api.deleteThread(target.id, opts);
       } catch (e) {
         if (e instanceof ApiError && e.status === 409 && opts.removeWorktree && /sin confirmar/.test(e.message)) {
           const force = await ask({
-            title: "Cambios sin confirmar",
-            message: `${e.message}\n¿Descartar esos cambios?`,
-            okLabel: "Descartar",
+            title: t("Cambios sin confirmar"),
+            message: t("{msg}\n¿Descartar esos cambios?", { msg: e.message }),
+            okLabel: t("Descartar"),
             danger: true,
           });
           if (!force) return;
-          await api.deleteThread(t.id, { ...opts, force: true });
+          await api.deleteThread(target.id, { ...opts, force: true });
         } else {
           throw e;
         }
       }
-      setThreads((prev) => prev.filter((x) => x.id !== t.id));
-      if (threadId === t.id) setThreadId(null);
+      setThreads((prev) => prev.filter((x) => x.id !== target.id));
+      if (threadId === target.id) setThreadId(null);
     } catch (e) {
       notify(errText(e));
     }
@@ -454,15 +455,19 @@ export default function App() {
     }
   }
 
-  const disabledReason = !project ? "Añade o selecciona un proyecto para empezar." : null;
+  const disabledReason = !project ? t("Añade o selecciona un proyecto para empezar.") : null;
   const activePath =
     thread?.isolation === "worktree" && thread.worktree_path ? thread.worktree_path : project?.path;
   const showOnboarding = settings !== null && (!settings.onboardingCompleted || forceOnboarding);
 
+  // El idioma vive en un módulo: se fija antes de pintar. La key remonta la interfaz al cambiarlo.
+  const uiLang = settings?.uiLanguage ?? "en";
+  setLang(uiLang);
+
   if (!booted) return <AppSkeleton />;
 
   return (
-    <MotionConfig reducedMotion={settings?.forceAnimations === false ? "user" : "never"}>
+    <MotionConfig key={uiLang} reducedMotion={settings?.forceAnimations === false ? "user" : "never"}>
       <div className="flex h-full bg-bg text-zinc-200">
       <Sidebar
         projects={projects}
@@ -549,7 +554,7 @@ export default function App() {
               type="button"
               onClick={() => setPanelOpen((v) => !v)}
               aria-pressed={panelOpen}
-              title="Abrir o cerrar panel de Contexto y Git"
+              title={t("Abrir o cerrar panel de Contexto y Git")}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors ${
                 panelOpen
                   ? "border-line-strong bg-panel text-zinc-100"
@@ -557,7 +562,7 @@ export default function App() {
               }`}
             >
               <PanelRight size={13.5} />
-              <span>Contexto &amp; Git</span>
+              <span>{t("Contexto & Git")}</span>
               {git && git.files.length > 0 && (
                 <span className="rounded bg-white/[0.08] px-1.5 py-0.2 font-mono text-[10.5px] text-zinc-300">
                   {git.files.length}
@@ -580,6 +585,8 @@ export default function App() {
           hideStarters={appearance.hideStarters}
           asciiScene={appearance.asciiScene}
           asciiOpacity={appearance.asciiOpacity}
+          showCost={settings?.showTurnCost ?? false}
+          routerBackend={settings?.routerBackend ?? null}
           onToggleStarters={() => setAppearance((a) => ({ ...a, hideStarters: !a.hideStarters }))}
           onQuickPrompt={(text) => setPromptSeed({ id: Date.now(), text })}
         />
@@ -686,7 +693,7 @@ export default function App() {
               type="button"
               className="ml-1 text-red-300/70 transition-colors hover:text-red-100"
               onClick={() => setToast(null)}
-              aria-label="Cerrar notificación"
+              aria-label={t("Cerrar notificación")}
             >
               <X size={13.5} />
             </button>

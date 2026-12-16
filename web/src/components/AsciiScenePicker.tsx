@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { Check, ImageOff } from "lucide-react";
 import { SCENES } from "../lib/ascii/scenes";
 import { AsciiCanvas } from "./AsciiCanvas";
@@ -27,7 +28,7 @@ export function AsciiScenePicker({
             value={Math.round(opacity * 100)}
             onChange={(e) => onOpacityChange(Number(e.target.value) / 100)}
             className="h-1 w-full cursor-pointer accent-zinc-200"
-            aria-label="Opacidad del fondo ASCII"
+            aria-label={t("Opacidad del fondo ASCII")}
           />
           <span className="w-9 shrink-0 text-right font-mono text-[11px] text-zinc-500">
             {Math.round(opacity * 100)}%
@@ -44,7 +45,7 @@ export function AsciiScenePicker({
           }`}
         >
           <ImageOff size={16} />
-          Sin fondo
+          {t("Sin fondo")}
         </button>
         {SCENES.map((s) => {
           const active = scene === s.id;
@@ -72,7 +73,7 @@ export function AsciiScenePicker({
         })}
       </div>
       <p className="mt-2 font-mono text-[10.5px] text-zinc-600">
-        Escenas de ascii.rest (MIT). Se ven en la pantalla de inicio, antes de escribir.
+        {t("Escenas de ascii.rest (MIT). Se ven en la pantalla de inicio, antes de escribir.")}
       </p>
     </div>
   );

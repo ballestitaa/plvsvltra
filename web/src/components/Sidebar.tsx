@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronDown,
@@ -13,7 +14,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { timeAgo, type RouterStatus } from "../lib/agents";
 import type { Health, Isolation, Project, Thread } from "../types";
 import { Logo } from "./Logo";
@@ -44,6 +46,8 @@ function StatusDots({
   loading: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   const items: { name: string; tone: Tone | null; short: string; tip: string }[] = [
     {
@@ -53,18 +57,18 @@ function StatusDots({
       tip: health
         ? health.claude.found
           ? `claude ${health.claude.version ?? ""}`.trim()
-          : "claude no está en el PATH"
+          : t("claude no está en el PATH")
         : "claude: comprobando…",
     },
     {
       name: "agy",
       tone: health ? (health.agy.found ? "ok" : "bad") : null,
-      short: health ? (health.agy.found ? (health.agy.version ?? "disponible") : "no encontrado") : "comprobando…",
+      short: health ? (health.agy.found ? (health.agy.version ?? t("disponible")) : t("no encontrado")) : t("comprobando…"),
       tip: health
         ? health.agy.found
           ? `agy ${health.agy.version ?? ""}`.trim()
-          : "agy no está en el PATH"
-        : "agy: comprobando…",
+          : t("agy no está en el PATH")
+        : t("agy: comprobando…"),
     },
     {
       name: "ollama",
@@ -73,24 +77,29 @@ function StatusDots({
         ? health.ollama.running
           ? health.ollama.modelAvailable !== false
             ? health.ollama.model
-            : `falta ${health.ollama.model}`
-          : "inactivo"
-        : "comprobando…",
-      tip: `ollama · ${router.title}. ${router.detail}`,
+            : t("falta {model}", { model: health.ollama.model })
+          : t("inactivo")
+        : t("comprobando…"),
+      tip: t("ollama · {title}. {detail}", { title: router.title, detail: router.detail }),
     },
   ];
 
   return (
     <div
+      ref={wrapRef}
       className="relative"
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        const r = wrapRef.current?.getBoundingClientRect();
+        if (r) setPos({ left: r.left, top: r.bottom + 6 });
+        setHovered(true);
+      }}
       onMouseLeave={() => setHovered(false)}
     >
       <button
         type="button"
         onClick={onRefresh}
         className="flex items-center gap-1.5 rounded-full border border-transparent px-2 py-1.5 transition-colors hover:border-line hover:bg-white/[0.04]"
-        aria-label="Estado de claude, agy y ollama (clic para comprobar)"
+        aria-label={t("Estado de claude, agy y ollama (clic para comprobar)")}
       >
         {items.map((item) => (
           <span
@@ -103,20 +112,22 @@ function StatusDots({
         ))}
       </button>
 
+      {createPortal(
       <AnimatePresence>
-        {hovered && (
+        {hovered && pos && (
           <motion.div
             initial={{ opacity: 0, y: 4, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 3, scale: 0.98 }}
             transition={{ duration: 0.14, ease: "easeOut" }}
-            className="pointer-events-none absolute right-0 top-full z-popover mt-1.5 w-56 rounded-xl border border-line bg-raised p-2.5 text-[11px]"
+            style={{ left: pos.left, top: pos.top }}
+            className="pointer-events-none fixed z-popover w-72 rounded-xl border border-line bg-raised p-4 text-[12px] leading-relaxed"
           >
             <div className="mb-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-500">
-              <span>Binarios locales</span>
-              <span className="font-mono normal-case text-zinc-600">{loading ? "comprobando…" : "clic = refrescar"}</span>
+              <span>{t("Binarios locales")}</span>
+              <span className="font-mono normal-case text-zinc-600">{loading ? t("comprobando…") : t("clic = refrescar")}</span>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2.5">
               {items.map((item) => (
                 <div key={item.name} className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 font-mono text-zinc-300">
@@ -131,7 +142,9 @@ function StatusDots({
             </div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body,
+      )}
     </div>
   );
 }
@@ -258,8 +271,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={onGoHome}
-          title="Inicio"
-          aria-label="Volver a la pantalla de inicio"
+          title={t("Inicio")}
+          aria-label={t("Volver a la pantalla de inicio")}
           className="flex items-center rounded-md outline-none focus-visible:ring-1 focus-visible:ring-line-strong"
         >
           <Logo size={21} />
@@ -289,13 +302,13 @@ export function Sidebar({
             <PanelLeftOpen size={15} />
           </RailButton>
           <RailButton
-            title="Nuevo hilo"
+            title={t("Nuevo hilo")}
             onClick={() => onNewThread(worktree ? "worktree" : "project")}
             disabled={!selectedProjectId}
           >
             <Plus size={16} />
           </RailButton>
-          <RailButton title="Saltar a… (Ctrl+K)" onClick={onOpenQuickSwitcher}>
+          <RailButton title={t("Saltar a…") + " (Ctrl+K)"} onClick={onOpenQuickSwitcher}>
             <Search size={14.5} />
           </RailButton>
         </div>
@@ -313,7 +326,7 @@ export function Sidebar({
           >
             <span className="flex items-center gap-1.5">
               <Plus size={14} className="text-zinc-400 transition-colors group-hover:text-zinc-100" />
-              <span>Nuevo hilo</span>
+              <span>{t("Nuevo hilo")}</span>
             </span>
             {worktree && (
               <span className="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
@@ -329,8 +342,8 @@ export function Sidebar({
             aria-pressed={worktree}
             title={
               worktree
-                ? "Aislamiento en git worktree activado para nuevos hilos"
-                : "Crear nuevos hilos en git worktree aislado"
+                ? t("Aislamiento en git worktree activado para nuevos hilos")
+                : t("Crear nuevos hilos en git worktree aislado")
             }
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               worktree
@@ -346,11 +359,11 @@ export function Sidebar({
           type="button"
           onClick={onOpenQuickSwitcher}
           className="flex h-7 w-full items-center justify-between rounded-lg border border-line bg-bg/60 px-2.5 text-[11.5px] text-zinc-500 transition-colors hover:border-line-strong hover:text-zinc-300"
-          title="Selector rápido de hilos y proyectos (Ctrl+K / Cmd+K)"
+          title={t("Selector rápido de hilos y proyectos (Ctrl+K / Cmd+K)")}
         >
           <span className="flex items-center gap-1.5">
             <Search size={11.5} />
-            <span>Saltar a…</span>
+            <span>{t("Saltar a…")}</span>
           </span>
           <kbd className="font-mono text-[10px] text-zinc-600">Ctrl K</kbd>
         </button>
@@ -382,14 +395,14 @@ export function Sidebar({
       >
         <div className="mb-1 flex items-center justify-between px-2 py-1">
           <span className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-zinc-500">
-            Espacios
+            {t("Espacios")}
           </span>
           <button
             type="button"
             onClick={() => setAdding((v) => !v)}
             className="flex h-5 w-5 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
-            title={adding ? "Cerrar" : "Vincular carpeta local"}
-            aria-label={adding ? "Cerrar" : "Vincular carpeta local"}
+            title={adding ? t("Cerrar") : t("Vincular carpeta local")}
+            aria-label={adding ? t("Cerrar") : t("Vincular carpeta local")}
           >
             {adding ? <X size={12.5} /> : <FolderPlus size={12.5} />}
           </button>
@@ -424,14 +437,14 @@ export function Sidebar({
         {projects.length === 0 && !adding && (
           <div className="px-2 py-6 text-center">
             <p className="text-[12px] leading-relaxed text-zinc-500">
-              Ningún repositorio vinculado.
+              {t("Ningún repositorio vinculado.")}
             </p>
             <button
               type="button"
               onClick={() => setAdding(true)}
               className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-line bg-white/[0.025] px-2.5 py-1 text-[11.5px] font-medium text-zinc-300 transition-colors hover:border-line-strong hover:bg-white/[0.05] hover:text-white"
             >
-              <FolderPlus size={12} /> Añadir carpeta
+              <FolderPlus size={12} /> {t("Añadir carpeta")}
             </button>
           </div>
         )}
@@ -472,7 +485,7 @@ export function Sidebar({
                       e.stopPropagation();
                       onDeleteProject(p);
                     }}
-                    title="Quitar proyecto de PlvsVltra (no borra archivos)"
+                    title={t("Quitar proyecto de PlvsVltra (no borra archivos)")}
                     className="relative z-10 flex h-5 w-5 items-center justify-center rounded text-zinc-600 opacity-0 transition-opacity hover:text-zinc-300 group-hover:opacity-100"
                   >
                     <Trash2 size={11.5} />
@@ -490,18 +503,18 @@ export function Sidebar({
                     >
                       <div className="ml-3.5 mt-0.5 space-y-0.5 border-l border-line pl-2">
                         {threads.length === 0 ? (
-                          <p className="px-2 py-1.5 text-[11.5px] text-zinc-600">Sin hilos activos</p>
+                          <p className="px-2 py-1.5 text-[11.5px] text-zinc-600">{t("Sin hilos activos")}</p>
                         ) : (
-                          threads.map((t) => {
-                            const current = t.id === selectedThreadId;
-                            const busy = t.id === busyThreadId;
-                            const threadHoverKey = `thread:${t.id}`;
+                          threads.map((th) => {
+                            const current = th.id === selectedThreadId;
+                            const busy = th.id === busyThreadId;
+                            const threadHoverKey = `thread:${th.id}`;
 
                             return (
                               <div
-                                key={t.id}
+                                key={th.id}
                                 onMouseEnter={() => setHoveredRow(threadHoverKey)}
-                                onClick={() => onSelectThread(t.id)}
+                                onClick={() => onSelectThread(th.id)}
                                 className={`group relative flex cursor-pointer items-center gap-2 rounded-md py-1.5 pl-2 pr-1.5 text-[12.5px] transition-colors ${
                                   current ? "text-zinc-50" : "text-zinc-400 hover:text-zinc-200"
                                 }`}
@@ -523,22 +536,22 @@ export function Sidebar({
 
                                 {busy ? (
                                   <span className="relative z-10 h-1.5 w-1.5 shrink-0 animate-pulseDot rounded-full bg-zinc-100" />
-                                ) : t.isolation === "worktree" ? (
+                                ) : th.isolation === "worktree" ? (
                                   <GitBranch size={11} className="relative z-10 shrink-0 text-zinc-500" />
                                 ) : null}
 
-                                <span className="relative z-10 flex-1 truncate">{t.title}</span>
+                                <span className="relative z-10 flex-1 truncate">{th.title}</span>
 
                                 <span className="relative z-10 shrink-0 font-mono text-[10px] text-zinc-600 group-hover:hidden">
-                                  {timeAgo(t.updated_at)}
+                                  {timeAgo(th.updated_at)}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    onDeleteThread(t);
+                                    onDeleteThread(th);
                                   }}
-                                  title="Eliminar hilo"
+                                  title={t("Eliminar hilo")}
                                   className="relative z-10 hidden h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:text-red-300 group-hover:inline-flex"
                                 >
                                   <Trash2 size={11.5} />
@@ -559,11 +572,11 @@ export function Sidebar({
       )}
 
       {collapsed ? (
-        <div className="flex animate-fadeIn flex-col items-center gap-1 border-t border-line px-1 py-2">
-          <RailButton title="Temas & Mods" onClick={onOpenThemes}>
+        <div className="flex animate-fadeIn flex-col items-center gap-1 border-th border-line px-1 py-2">
+          <RailButton title={t("Temas & Mods")} onClick={onOpenThemes}>
             <Palette size={15} />
           </RailButton>
-          <RailButton title="Ajustes" onClick={onOpenSettings}>
+          <RailButton title={t("Ajustes")} onClick={onOpenSettings}>
             <SettingsIcon size={15} />
           </RailButton>
           <a
@@ -585,7 +598,7 @@ export function Sidebar({
         >
           <span className="flex items-center gap-2">
             <Palette size={13.5} className="text-zinc-500" />
-            <span>Temas &amp; Mods</span>
+            <span>{t("Temas & Mods")}</span>
           </span>
           {activeThemeName && (
             <span className="max-w-[84px] truncate font-mono text-[10px] text-zinc-500">
@@ -601,7 +614,7 @@ export function Sidebar({
         >
           <span className="flex items-center gap-2">
             <SettingsIcon size={13.5} className="text-zinc-500" />
-            <span>Ajustes</span>
+            <span>{t("Ajustes")}</span>
           </span>
           <span className="font-mono text-[10px] text-zinc-600">
             {router.kind === "router" ? "auto" : router.kind === "fallback" ? "fallback" : "…"}

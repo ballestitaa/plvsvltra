@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import LatticeLoader from "./LatticeLoader";
 
 /** Esqueleto de la app completa mientras se cargan proyectos, ajustes y estado del servidor. */
@@ -7,7 +8,7 @@ function Bar({ w, h = "h-3.5", className = "" }: { w: string; h?: string; classN
 
 export function AppSkeleton() {
   return (
-    <div className="flex h-full bg-bg text-zinc-200" aria-busy="true" aria-label="Cargando PlvsVltra">
+    <div className="flex h-full bg-bg text-zinc-200" aria-busy="true" aria-label={t("Cargando PlvsVltra")}>
       <aside className="hidden w-[264px] shrink-0 flex-col gap-5 border-r border-line bg-panel/60 p-4 md:flex">
         <div className="flex items-center gap-2.5">
           <div className="skeleton-shimmer h-7 w-7 rounded-lg" />
@@ -37,7 +38,7 @@ export function AppSkeleton() {
         </header>
 
         <div className="flex flex-1 flex-col items-center px-8 pt-24">
-          <LatticeLoader label="Cargando" status="working" showTimer={false} className="text-zinc-400" />
+          <LatticeLoader label={t("Cargando")} status="working" showTimer={false} className="text-zinc-400" />
           <div className="skeleton-shimmer mt-6 h-20 w-[min(520px,80%)] rounded-2xl" />
           <Bar w="min(420px,70%)" h="h-5" className="mt-6" />
           <Bar w="min(320px,55%)" h="h-5" className="mt-3" />

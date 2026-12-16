@@ -1,7 +1,9 @@
+import { t } from "../lib/i18n";
 import { FileCode2, Terminal } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import { createContext, memo, useContext, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { api, ApiError } from "../api";
 import { CopyButton } from "./CopyButton";
 
 function textOf(node: ReactNode): string {
@@ -135,7 +137,7 @@ const components: Components = {
           </span>
           <CopyButton
             text={code}
-            label="Copiar"
+            label={t("Copiar")}
             className="opacity-75 transition-opacity focus-visible:opacity-100 group-hover/code:opacity-100"
           />
         </div>
@@ -147,19 +149,74 @@ const components: Components = {
       </div>
     );
   },
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer noopener">
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) => <ExternalOrFileLink href={href}>{children}</ExternalOrFileLink>,
 };
 
-export const Markdown = memo(function Markdown({ content }: { content: string }) {
+/** Enlace web: se abre en pestaña nueva. Ruta relativa o file://: se abre el archivo del hilo. */
+function ExternalOrFileLink({ href, children }: { href?: string; children: ReactNode }) {
+  const threadId = useContext(MarkdownThreadContext);
+  const [error, setError] = useState<string | null>(null);
+  const local = href ? localPathOf(href) : null;
+
+  if (!href || (!local && /^[a-z][a-z0-9+.-]*:/i.test(href))) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer noopener">
+        {children}
+      </a>
+    );
+  }
+  if (href.startsWith("#")) return <a href={href}>{children}</a>;
+
   return (
-    <div className="md">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {content}
-      </ReactMarkdown>
-    </div>
+    <>
+      <a
+        href={href}
+        title={local ?? href}
+        onClick={(e) => {
+          e.preventDefault();
+          if (!threadId || !local) {
+            setError(t("No se puede abrir: el hilo no está disponible."));
+            return;
+          }
+          setError(null);
+          api.openThreadFile(threadId, local).catch((err: unknown) => {
+            setError(err instanceof ApiError ? err.message : t("No se pudo abrir el archivo."));
+          });
+        }}
+      >
+        {children}
+      </a>
+      {error && <span className="ml-1.5 text-[11.5px] text-red-300">{error}</span>}
+    </>
+  );
+}
+
+/** Ruta local de un enlace markdown (`src/a.ts`, `a.ts:12`, `file:///…`), o null si no lo es. */
+function localPathOf(href: string): string | null {
+  let path = href;
+  if (/^file:\/\//i.test(path)) path = decodeURI(path.replace(/^file:\/\/\/?/i, ""));
+  else if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return null;
+  else {
+    try {
+      path = decodeURI(path);
+    } catch {
+      /* ruta sin decodificar: se usa tal cual */
+    }
+  }
+  path = path.replace(/#L?\d+(-L?\d+)?$/, "").replace(/:\d+(:\d+)?$/, "");
+  return path.length > 0 ? path : null;
+}
+
+export const MarkdownThreadContext = createContext<string | null>(null);
+
+export const Markdown = memo(function Markdown({ content, threadId = null }: { content: string; threadId?: string | null }) {
+  return (
+    <MarkdownThreadContext.Provider value={threadId}>
+      <div className="md">
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+          {content}
+        </ReactMarkdown>
+      </div>
+    </MarkdownThreadContext.Provider>
   );
 });

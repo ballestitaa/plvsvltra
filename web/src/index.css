@@ -3,6 +3,8 @@
 @tailwind utilities;
 
 :root {
+  /* Zoom de la interfaz (1.33 = 133 %). Lo sobrescribe applyUiZoom() según la preferencia guardada. */
+  --ui-zoom: 1.33;
   --bg-app: #09090b;
   --bg-sidebar: #111114;
   --bg-surface: #16161a;
@@ -401,7 +403,7 @@ body {
   }
 }
 
-/* Escala general de la interfaz (pantallas 1080p): todo al 75 %. */
+/* Escala general de la interfaz: 133 % por defecto, cambiable en Ajustes > Pantalla (ver lib/uiZoom.ts). */
 #root {
-  zoom: 0.75;
+  zoom: var(--ui-zoom, 1.33);
 }

@@ -1,3 +1,4 @@
+import { currentLang, setLang, t } from "../lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -17,40 +18,41 @@ import { api, ApiError } from "../api";
 import type { Health, Settings, UserPriority, UserProfile } from "../types";
 import { ClaudeIcon, GeminiIcon, RouterIcon } from "./AgentIcons";
 import { Logo } from "./Logo";
+import { Choice } from "./settingsUi";
 import { OllamaInstaller } from "./OllamaInstaller";
 
-const PROFILES: { id: UserProfile; title: string; desc: string; icon: typeof Code2 }[] = [
+const PROFILES = (): { id: UserProfile; title: string; desc: string; icon: typeof Code2 }[] => [
   {
     id: "fullstack",
     title: "Full-stack & Arquitectura",
-    desc: "Diseño de APIs, esquemas de datos, refactors y debugging transversal.",
+    desc: t("Diseño de APIs, esquemas de datos, refactors y debugging transversal."),
     icon: Code2,
   },
   {
     id: "frontend",
     title: "Frontend & UI",
-    desc: "Componentes React, sistemas de diseño, animaciones y accesibilidad.",
+    desc: t("Componentes React, sistemas de diseño, animaciones y accesibilidad."),
     icon: Layout,
   },
   {
     id: "scripting",
-    title: "Scripting & Automatización",
-    desc: "CLIs, scripts PowerShell/bash, tooling local y pipelines de datos.",
+    title: t("Scripting & Automatización"),
+    desc: t("CLIs, scripts PowerShell/bash, tooling local y pipelines de datos."),
     icon: Terminal,
   },
   {
     id: "custom",
     title: "Personalizado",
-    desc: "Flujo libre adaptando manualmente el enrutado y la memoria.",
+    desc: t("Flujo libre adaptando manualmente el enrutado y la memoria."),
     icon: Sparkles,
   },
 ];
 
-const MEMORY_CHIPS = [
+const MEMORY_CHIPS = () => [
   "Sistema operativo: Windows (PowerShell)",
-  "Idioma preferido: Español técnico y conciso",
-  "TypeScript estricto, sin `any` ni duplicación",
-  "Priorizar ediciones mínimas y verificar con tests",
+  t("Idioma preferido: Español técnico y conciso"),
+  t("TypeScript estricto, sin `any` ni duplicación"),
+  t("Priorizar ediciones mínimas y verificar con tests"),
 ];
 
 export function OnboardingWizard({
@@ -80,6 +82,12 @@ export function OnboardingWizard({
     });
   }
 
+  const [language, setLanguage] = useState<Settings["uiLanguage"]>(currentLang());
+  function chooseLanguage(next: Settings["uiLanguage"]) {
+    setLanguage(next);
+    setLang(next); // la pantalla de inicio se traduce al momento
+  }
+
   async function finish(overridePatch?: Partial<Settings>) {
     setSaving(true);
     setError(null);
@@ -89,6 +97,7 @@ export function OnboardingWizard({
         userProfile: profile,
         userPriority: priority,
         userMemory: memory.trim(),
+        uiLanguage: language,
         fallbackAgent: priority === "quality" ? "claude" : "agy",
         runTimeoutSec: priority === "quality" ? 600 : 300,
         ...overridePatch,
@@ -97,7 +106,7 @@ export function OnboardingWizard({
       onRefreshHealth();
       onCompleted(saved);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo guardar la configuración inicial.");
+      setError(err instanceof ApiError ? err.message : t("No se pudo guardar la configuración inicial."));
     } finally {
       setSaving(false);
     }
@@ -154,17 +163,29 @@ export function OnboardingWizard({
                 transition={{ duration: 0.18 }}
                 className="space-y-5"
               >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[12px] text-zinc-500">{t("Idioma")}</span>
+                  <Choice
+                    label={t("Idioma")}
+                    value={language}
+                    options={[
+                      { id: "en", label: "English" },
+                      { id: "es", label: "Español" },
+                    ]}
+                    onChange={chooseLanguage}
+                  />
+                </div>
                 <div>
                   <h3 className="text-[13px] font-medium text-zinc-100">
-                    1. Tu perfil y estilo de trabajo
+                    {t("1. Tu perfil y estilo de trabajo")}
                   </h3>
                   <p className="mt-0.5 text-[12px] text-zinc-500">
-                    Adapta las tarjetas de inicio rápido y los valores recomendados.
+                    {t("Adapta las tarjetas de inicio rápido y los valores recomendados.")}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {PROFILES.map((p) => {
+                  {PROFILES().map((p) => {
                     const Icon = p.icon;
                     const active = profile === p.id;
                     return (
@@ -189,7 +210,7 @@ export function OnboardingWizard({
                 </div>
 
                 <div>
-                  <span className="label">Prioridad por defecto</span>
+                  <span className="label">{t("Prioridad por defecto")}</span>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -202,8 +223,8 @@ export function OnboardingWizard({
                     >
                       <Gauge size={14} className={priority === "quality" ? "text-claude" : "text-zinc-500"} />
                       <div>
-                        <div className="text-[12px] font-medium">Máxima calidad</div>
-                        <div className="text-[10.5px] text-zinc-500">Respaldo Claude · 600 s</div>
+                        <div className="text-[12px] font-medium">{t("Máxima calidad")}</div>
+                        <div className="text-[10.5px] text-zinc-500">{t("Respaldo Claude · 600 s")}</div>
                       </div>
                     </button>
 
@@ -218,8 +239,8 @@ export function OnboardingWizard({
                     >
                       <Zap size={14} className={priority === "speed" ? "text-gemini" : "text-zinc-500"} />
                       <div>
-                        <div className="text-[12px] font-medium">Velocidad y cuota</div>
-                        <div className="text-[10.5px] text-zinc-500">Respaldo Gemini · 300 s</div>
+                        <div className="text-[12px] font-medium">{t("Velocidad y cuota")}</div>
+                        <div className="text-[10.5px] text-zinc-500">{t("Respaldo Gemini · 300 s")}</div>
                       </div>
                     </button>
                   </div>
@@ -240,10 +261,10 @@ export function OnboardingWizard({
                   <Brain size={16} className="mt-0.5 shrink-0 text-zinc-400" />
                   <div>
                     <h3 className="text-[13px] font-medium text-zinc-100">
-                      2. Memoria base del usuario
+                      {t("2. Memoria base del usuario")}
                     </h3>
                     <p className="mt-0.5 text-[12px] text-zinc-500">
-                      Instrucciones permanentes sobre tu entorno y estilo. El ContextBridge las inyecta en todos tus proyectos junto a{" "}
+                      {t("Instrucciones permanentes sobre tu entorno y estilo. El ContextBridge las inyecta en todos tus proyectos junto a")}{" "}
                       <code className="font-mono text-[11px] text-zinc-300">SUMMARY.md</code>.
                     </p>
                   </div>
@@ -253,14 +274,14 @@ export function OnboardingWizard({
                   value={memory}
                   onChange={(e) => setMemory(e.target.value)}
                   rows={6}
-                  placeholder="- Trabajo en Windows con PowerShell&#10;- Prefiero respuestas directas y código TypeScript estricto&#10;- Ejecuta siempre los tests tras editar"
+                  placeholder={t("- Trabajo en Windows con PowerShell&#10;- Prefiero respuestas directas y código TypeScript estricto&#10;- Ejecuta siempre los tests tras editar")}
                   className="field min-h-[150px] resize-none font-mono !text-[12px] leading-relaxed"
                 />
 
                 <div>
-                  <span className="label">Atajos rápidos (clic para añadir)</span>
+                  <span className="label">{t("Atajos rápidos (clic para añadir)")}</span>
                   <div className="flex flex-wrap gap-1.5">
-                    {MEMORY_CHIPS.map((chip) => (
+                    {MEMORY_CHIPS().map((chip) => (
                       <button
                         key={chip}
                         type="button"
@@ -291,7 +312,7 @@ export function OnboardingWizard({
                       3. Motor de enrutamiento local (Ollama)
                     </h3>
                     <p className="mt-0.5 text-[12px] text-zinc-500">
-                      En modo <strong className="font-medium text-zinc-300">Auto</strong>, Ollama clasifica cada prompt en local para elegir entre Claude y Gemini sin enviar datos fuera.
+                      {t("En modo")} <strong className="font-medium text-zinc-300">Auto</strong>{t(", Ollama clasifica cada prompt en local para elegir entre Claude y Gemini sin enviar datos fuera.")}
                     </p>
                   </div>
                 </div>
@@ -333,7 +354,7 @@ export function OnboardingWizard({
                     <div>
                       <div className="font-medium">Ollama listo ({settings.ollamaModel})</div>
                       <div className="text-[11.5px] text-emerald-300/75">
-                        El enrutamiento automático local funcionará desde el primer turno.
+                        {t("El enrutamiento automático local funcionará desde el primer turno.")}
                       </div>
                     </div>
                   </div>
@@ -341,12 +362,12 @@ export function OnboardingWizard({
                   <div className="space-y-3 rounded-xl border border-line bg-bg/60 p-3.5">
                     <p className="text-[12px] leading-relaxed text-zinc-400">
                       {health?.ollama.installed
-                        ? `Ollama está instalado pero falta iniciar el servicio o descargar ${settings.ollamaModel}.`
-                        : "Ollama no está instalado todavía. Puedes instalarlo y descargar qwen3:4b en un clic:"}
+                        ? t("Ollama está instalado pero falta iniciar el servicio o descargar {model}.", { model: settings.ollamaModel })
+                        : t("Ollama no está instalado todavía. Puedes instalarlo y descargar qwen3:4b en un clic:")}
                     </p>
                     <OllamaInstaller
                       model="qwen3:4b"
-                      buttonLabel="Instalar Ollama + qwen3:4b automáticamente"
+                      buttonLabel={t("Instalar Ollama + qwen3:4b automáticamente")}
                       onCompleted={() => {
                         onRefreshHealth();
                       }}
@@ -405,7 +426,7 @@ export function OnboardingWizard({
                 onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
                 className="btn btn-primary !px-4"
               >
-                <span>Siguiente</span>
+                <span>{t("Siguiente")}</span>
                 <ArrowRight size={13} />
               </button>
             ) : (
@@ -426,7 +447,7 @@ export function OnboardingWizard({
                   disabled={saving}
                   className="btn btn-primary !px-4"
                 >
-                  {saving ? "Guardando…" : "Entrar al workspace"}
+                  {saving ? t("Guardando…") : "Entrar al workspace"}
                 </button>
               </>
             )}

@@ -1,10 +1,11 @@
+import { t } from "../lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
 export function CopyButton({
   text,
-  label = "Copiar",
+  label = t("Copiar"),
   className = "",
 }: {
   text: string;
@@ -36,7 +37,7 @@ export function CopyButton({
       onClick={() => void copy()}
       className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200 ${className}`}
       title={label}
-      aria-label={copied ? "Copiado" : label}
+      aria-label={copied ? t("Copiado") : label}
     >
       <AnimatePresence mode="wait" initial={false}>
         {copied ? (
@@ -49,7 +50,7 @@ export function CopyButton({
             className="inline-flex items-center gap-1 text-emerald-400"
           >
             <Check size={12} strokeWidth={2.2} />
-            <span>Copiado</span>
+            <span>{t("Copiado")}</span>
           </motion.span>
         ) : (
           <motion.span

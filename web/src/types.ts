@@ -82,6 +82,9 @@ export interface Settings {
   claudeDefaultModel: string;
   claudeIncludePartialMessages: boolean;
   agyMode: "accept-edits" | "plan" | "auto";
+  agyDefaultModel: string;
+  showTurnCost: boolean;
+  uiLanguage: "en" | "es";
   permissionPolicy: "ask" | "auto";
   routerTiersClaude: string;
   routerTiersAgy: string;

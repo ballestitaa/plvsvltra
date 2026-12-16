@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { motion } from "framer-motion";
 import { Folder, GitBranch, MessageSquare, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -31,13 +32,13 @@ export function QuickSwitcher({
   const items = useMemo<Item[]>(() => {
     const q = query.trim().toLowerCase();
     const threadItems: Item[] = threads
-      .filter((t) => !q || t.title.toLowerCase().includes(q) || (t.worktree_branch ?? "").toLowerCase().includes(q))
-      .map((t) => ({
+      .filter((th) => !q || th.title.toLowerCase().includes(q) || (th.worktree_branch ?? "").toLowerCase().includes(q))
+      .map((th) => ({
         kind: "thread",
-        id: `t:${t.id}`,
-        title: t.title,
-        subtitle: `${t.isolation === "worktree" ? `worktree · ${t.worktree_branch ?? ""}` : "proyecto"} · ${timeAgo(t.updated_at)}`,
-        thread: t,
+        id: `th:${th.id}`,
+        title: th.title,
+        subtitle: `${th.isolation === "worktree" ? `worktree · ${th.worktree_branch ?? ""}` : t("proyecto")} · ${timeAgo(th.updated_at)}`,
+        thread: th,
       }));
 
     const projectItems: Item[] = projects
@@ -96,7 +97,7 @@ export function QuickSwitcher({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.14 }}
-      className="fixed inset-0 z-modal flex items-start justify-center bg-black/70 px-4 pt-[14vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-modal flex items-start justify-center bg-black/70 px-4 pt-[calc(14vh/var(--ui-zoom,1.33))] backdrop-blur-[2px]"
       onMouseDown={onClose}
     >
       <motion.div
@@ -107,7 +108,7 @@ export function QuickSwitcher({
         onMouseDown={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Selector rápido de proyectos e hilos"
+        aria-label={t("Selector rápido de proyectos e hilos")}
         className="w-full max-w-[500px] overflow-hidden rounded-2xl border border-line bg-panel"
       >
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
@@ -116,14 +117,14 @@ export function QuickSwitcher({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Saltar a un hilo o proyecto…"
+            placeholder={t("Saltar a un hilo o proyecto…")}
             className="w-full bg-transparent text-[13.5px] text-zinc-100 outline-none placeholder:text-zinc-600"
           />
           <button
             type="button"
             onClick={onClose}
             className="btn !p-1"
-            aria-label="Cerrar"
+            aria-label={t("Cerrar")}
           >
             <X size={14} />
           </button>
@@ -132,7 +133,7 @@ export function QuickSwitcher({
         <div className="max-h-[320px] overflow-y-auto p-2">
           {items.length === 0 ? (
             <div className="py-10 text-center text-[12.5px] text-zinc-500">
-              No hay coincidencias para "{query}".
+              {t("No hay coincidencias para {query}.", { query: `"${query}"` })}
             </div>
           ) : (
             <div className="space-y-0.5">
@@ -177,7 +178,7 @@ export function QuickSwitcher({
                     </div>
 
                     <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-zinc-600">
-                      {item.kind === "project" ? "Proyecto" : "Hilo"}
+                      {item.kind === "project" ? t("Proyecto") : t("Hilo")}
                     </span>
                   </button>
                 );
@@ -187,8 +188,8 @@ export function QuickSwitcher({
         </div>
 
         <div className="flex items-center justify-between border-t border-line bg-bg/50 px-4 py-2 font-mono text-[10.5px] text-zinc-600">
-          <span>↑↓ navegar · Enter abrir</span>
-          <span>Esc cerrar</span>
+          <span>{t("↑↓ navegar · Enter abrir")}</span>
+          <span>{t("Esc cerrar")}</span>
         </div>
       </motion.div>
     </motion.div>

@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { motion } from "framer-motion";
 import { AlertCircle, Check, FileText, GitBranch, PanelRightClose, RefreshCw, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -174,13 +175,13 @@ export function ContextPanel({
       {/* Cabecera del Drawer */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-line pl-4 pr-2.5">
         <div className="flex items-center gap-1 rounded-lg border border-line bg-bg p-0.5">
-          {(["context", "git"] as const).map((t) => {
-            const active = tab === t;
+          {(["context", "git"] as const).map((tabKey) => {
+            const active = tab === tabKey;
             return (
               <button
-                key={t}
+                key={tabKey}
                 type="button"
-                onClick={() => setTab(t)}
+                onClick={() => setTab(tabKey)}
                 className={`relative rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
                   active ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
                 }`}
@@ -193,8 +194,8 @@ export function ContextPanel({
                   />
                 )}
                 <span className="relative z-10 flex items-center gap-1.5">
-                  <span>{t === "context" ? "Contexto" : "Git"}</span>
-                  {t === "git" && git && git.files.length > 0 && (
+                  <span>{tabKey === "context" ? t("Contexto") : "Git"}</span>
+                  {tabKey === "git" && git && git.files.length > 0 && (
                     <span className="rounded bg-white/[0.08] px-1 font-mono text-[10px] text-zinc-300">
                       {git.files.length}
                     </span>
@@ -210,8 +211,8 @@ export function ContextPanel({
             type="button"
             className="btn !p-1.5"
             onClick={onRefresh}
-            title="Refrescar contexto y estado git"
-            aria-label="Refrescar"
+            title={t("Refrescar contexto y estado git")}
+            aria-label={t("Refrescar")}
           >
             <RefreshCw size={13} className={loading ? "animate-spin text-zinc-200" : ""} />
           </button>
@@ -219,8 +220,8 @@ export function ContextPanel({
             type="button"
             className="btn !p-1.5"
             onClick={onClose}
-            title="Cerrar panel"
-            aria-label="Cerrar panel"
+            title={t("Cerrar panel")}
+            aria-label={t("Cerrar panel")}
           >
             <PanelRightClose size={14} />
           </button>
@@ -232,7 +233,7 @@ export function ContextPanel({
         <div className="flex min-h-0 flex-1 flex-col">
           {summary === null ? (
             <div className="flex flex-1 items-center justify-center p-6 text-center text-[12.5px] text-zinc-500">
-              Selecciona un proyecto para editar su memoria compartida.
+              {t("Selecciona un proyecto para editar su memoria compartida.")}
             </div>
           ) : (
             <>
@@ -249,7 +250,7 @@ export function ContextPanel({
                   {state.lastRun && (
                     <div className="flex items-center gap-2.5">
                       <span className="w-14 shrink-0 font-mono text-[10.5px] uppercase tracking-wider text-zinc-600">
-                        Último
+                        {t("Último")}
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-zinc-400">
                         <span
@@ -274,7 +275,7 @@ export function ContextPanel({
                 <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] p-2.5 text-[11.5px] leading-relaxed text-amber-200">
                   <AlertCircle size={13.5} className="mt-0.5 shrink-0 text-amber-400" />
                   <div>
-                    <p>El archivo cambió en disco mientras editabas.</p>
+                    <p>{t("El archivo cambió en disco mientras editabas.")}</p>
                     <button
                       type="button"
                       onClick={discard}
@@ -308,7 +309,7 @@ export function ContextPanel({
                       type="button"
                       onClick={discard}
                       className="btn !px-2 !py-1 text-[11px]"
-                      title="Revertir cambios sin guardar"
+                      title={t("Revertir cambios sin guardar")}
                     >
                       <RotateCcw size={11} />
                     </button>
@@ -319,7 +320,7 @@ export function ContextPanel({
                     onClick={() => void save()}
                     className="btn btn-primary !px-2.5 !py-1 text-[11.5px]"
                   >
-                    {saving ? "Guardando…" : "Guardar"}
+                    {saving ? t("Guardando…") : t("Guardar")}
                   </button>
                 </div>
               </div>
@@ -330,11 +331,11 @@ export function ContextPanel({
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   spellCheck={false}
-                  placeholder="# Memoria compartida del proyecto…"
+                  placeholder={t("# Memoria compartida del proyecto…")}
                   className="min-h-0 flex-1 resize-none rounded-xl border border-line bg-bg p-3.5 font-mono text-[12px] leading-[1.65] text-zinc-200 outline-none transition-colors placeholder:text-zinc-700 focus:border-line-strong"
                 />
                 <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-600">
-                  Compartido entre Claude y Gemini en cada turno. Tus notas fuera del bloque automático se preservan.
+                  {t("Compartido entre Claude y Gemini en cada turno. Tus notas fuera del bloque automático se preservan.")}
                 </p>
               </div>
             </>
@@ -346,10 +347,10 @@ export function ContextPanel({
       {tab === "git" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {!git ? (
-            <p className="text-[12.5px] text-zinc-500">Selecciona un proyecto.</p>
+            <p className="text-[12.5px] text-zinc-500">{t("Selecciona un proyecto.")}</p>
           ) : !git.isRepo ? (
             <div className="rounded-xl border border-line bg-bg p-4 text-[12.5px] leading-relaxed text-zinc-500">
-              Esta carpeta no es un repositorio Git inicializado.
+              {t("Esta carpeta no es un repositorio Git inicializado.")}
             </div>
           ) : (
             <div className="space-y-4">
@@ -382,7 +383,7 @@ export function ContextPanel({
               {/* Lista de archivos modificados con badges de estado y líneas +/- */}
               {git.files.length === 0 ? (
                 <div className="py-8 text-center text-[12.5px] text-zinc-600">
-                  Árbol de trabajo limpio · sin cambios pendientes.
+                  {t("Árbol de trabajo limpio · sin cambios pendientes.")}
                 </div>
               ) : (
                 <div>

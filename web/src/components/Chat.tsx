@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import {
   AnimatePresence,
   motion,
@@ -23,9 +24,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { Suspense, lazy, useDeferredValue, useEffect, useRef, useState } from "react";
-import { AGENT_LABEL, SOURCE_LABEL, formatDuration } from "../lib/agents";
+import { AGENT_LABEL, formatDuration, sourceLabel } from "../lib/agents";
 import type { LiveTurn, ToolItem } from "../lib/stream";
-import type { AgentId, Health, Message, RouteSource, UserProfile } from "../types";
+import type { AgentId, Health, Message, RouteSource, Settings, UserProfile } from "../types";
 import { ClaudeIcon, GeminiIcon, RouterIcon } from "./AgentIcons";
 import { CopyButton } from "./CopyButton";
 import { Logo } from "./Logo";
@@ -39,10 +40,10 @@ import { useSmoothWheel } from "../lib/smoothWheel";
 // Mientras tanto se muestra el texto plano, sin saltos de layout relevantes.
 const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
 
-function MarkdownLazy({ content }: { content: string }) {
+function MarkdownLazy({ content, threadId }: { content: string; threadId?: string | null }) {
   return (
     <Suspense fallback={<div className="md whitespace-pre-wrap">{content}</div>}>
-      <Markdown content={content} />
+      <Markdown content={content} threadId={threadId} />
     </Suspense>
   );
 }
@@ -62,31 +63,31 @@ interface StarterCard {
   prompt: string;
 }
 
-const STARTERS_BY_PROFILE: Record<UserProfile, StarterCard[]> = {
+const STARTERS_BY_PROFILE = (): Record<UserProfile, StarterCard[]> => ({
   fullstack: [
     {
       icon: Compass,
       tag: "Arquitectura",
-      title: "Mapa del repositorio",
-      description: "Analiza módulos clave, contratos HTTP/DB y puntos críticos del sistema.",
+      title: t("Mapa del repositorio"),
+      description: t("Analiza módulos clave, contratos HTTP/DB y puntos críticos del sistema."),
       prompt:
-        "Analiza la arquitectura actual del repositorio, resume sus módulos principales y señala posibles riesgos o cuellos de botella.",
+        t("Analiza la arquitectura actual del repositorio, resume sus módulos principales y señala posibles riesgos o cuellos de botella."),
     },
     {
       icon: GitCompareArrows,
-      tag: "Revisión",
-      title: "Auditar cambios recientes",
-      description: "Inspecciona el diff actual buscando regresiones, tipos rotos o casos borde.",
+      tag: t("Revisión"),
+      title: t("Auditar cambios recientes"),
+      description: t("Inspecciona el diff actual buscando regresiones, tipos rotos o casos borde."),
       prompt:
-        "Revisa los cambios recientes en git, verifica si hay posibles regresiones o casos borde sin cubrir y sugiere mejoras concretas.",
+        t("Revisa los cambios recientes en git, verifica si hay posibles regresiones o casos borde sin cubrir y sugiere mejoras concretas."),
     },
     {
       icon: Layers,
-      tag: "Planificación",
-      title: "Trazar plan técnico",
-      description: "Diseña una estrategia paso a paso antes de editar archivos del proyecto.",
+      tag: t("Planificación"),
+      title: t("Trazar plan técnico"),
+      description: t("Diseña una estrategia paso a paso antes de editar archivos del proyecto."),
       prompt:
-        "Antes de modificar código, propón un plan técnico paso a paso indicando qué archivos tocarías y cómo validar cada cambio.",
+        t("Antes de modificar código, propón un plan técnico paso a paso indicando qué archivos tocarías y cómo validar cada cambio."),
     },
   ],
   frontend: [
@@ -94,89 +95,89 @@ const STARTERS_BY_PROFILE: Record<UserProfile, StarterCard[]> = {
       icon: Palette,
       tag: "UI / UX",
       title: "Auditar componentes UI",
-      description: "Revisa jerarquía visual, contraste, accesibilidad y estados vacíos.",
+      description: t("Revisa jerarquía visual, contraste, accesibilidad y estados vacíos."),
       prompt:
-        "Inspecciona los componentes de interfaz actuales, detecta inconsistencias visuales o de accesibilidad y propón mejoras.",
+        t("Inspecciona los componentes de interfaz actuales, detecta inconsistencias visuales o de accesibilidad y propón mejoras."),
     },
     {
       icon: Layers,
-      tag: "Estado",
-      title: "Flujo de estado y render",
-      description: "Detecta re-renders innecesarios y simplifica el acoplamiento de vistas.",
+      tag: t("Estado"),
+      title: t("Flujo de estado y render"),
+      description: t("Detecta re-renders innecesarios y simplifica el acoplamiento de vistas."),
       prompt:
-        "Analiza cómo fluye el estado en el frontend, señala posibles re-renders innecesarios y sugiere cómo simplificarlo.",
+        t("Analiza cómo fluye el estado en el frontend, señala posibles re-renders innecesarios y sugiere cómo simplificarlo."),
     },
     {
       icon: GitCompareArrows,
       tag: "Sistema visual",
-      title: "Revisar tokens y CSS",
-      description: "Unifica variables, radios, espaciados y micro-animaciones de la interfaz.",
+      title: t("Revisar tokens y CSS"),
+      description: t("Unifica variables, radios, espaciados y micro-animaciones de la interfaz."),
       prompt:
-        "Revisa la configuración de estilos y tokens del proyecto y propón ajustes para mantener consistencia visual.",
+        t("Revisa la configuración de estilos y tokens del proyecto y propón ajustes para mantener consistencia visual."),
     },
   ],
   scripting: [
     {
       icon: Terminal,
-      tag: "Automatización",
-      title: "Crear script o CLI",
-      description: "Diseña una utilidad reproducible con validación y manejo limpio de errores.",
+      tag: t("Automatización"),
+      title: t("Crear script o CLI"),
+      description: t("Diseña una utilidad reproducible con validación y manejo limpio de errores."),
       prompt:
-        "Propón y estructura un script limpio para automatizar la tarea principal de este repositorio con validación de argumentos.",
+        t("Propón y estructura un script limpio para automatizar la tarea principal de este repositorio con validación de argumentos."),
     },
     {
       icon: Cpu,
-      tag: "Diagnóstico",
+      tag: t("Diagnóstico"),
       title: "Perfilar procesos y I/O",
-      description: "Identifica cuellos de botella, subprocesos lentos o bloqueos.",
+      description: t("Identifica cuellos de botella, subprocesos lentos o bloqueos."),
       prompt:
-        "Revisa la ejecución de comandos, procesos hijo y lectura de archivos para detectar cuellos de botella o bloqueos.",
+        t("Revisa la ejecución de comandos, procesos hijo y lectura de archivos para detectar cuellos de botella o bloqueos."),
     },
     {
       icon: GitCompareArrows,
-      tag: "Verificación",
+      tag: t("Verificación"),
       title: "Blindar tests y edge cases",
-      description: "Añade cobertura para timeouts, rutas inválidas y códigos de salida.",
+      description: t("Añade cobertura para timeouts, rutas inválidas y códigos de salida."),
       prompt:
-        "Analiza los tests existentes y señala qué casos borde (timeouts, rutas inválidas, errores de salida) faltan por cubrir.",
+        t("Analiza los tests existentes y señala qué casos borde (timeouts, rutas inválidas, errores de salida) faltan por cubrir."),
     },
   ],
   custom: [
     {
       icon: Compass,
       tag: "Explorar",
-      title: "Resumen del proyecto",
-      description: "Obtén una radiografía clara de archivos, dependencias y scripts.",
-      prompt: "Explora el repositorio actual y dame un resumen ejecutivo de su estructura, dependencias y comandos.",
+      title: t("Resumen del proyecto"),
+      description: t("Obtén una radiografía clara de archivos, dependencias y scripts."),
+      prompt: t("Explora el repositorio actual y dame un resumen ejecutivo de su estructura, dependencias y comandos."),
     },
     {
       icon: Layers,
       tag: "Planificar",
-      title: "Planificar siguiente tarea",
-      description: "Define alcance y criterios de aceptación antes de implementar.",
-      prompt: "Ayúdame a planificar la siguiente iteración sobre este proyecto definiendo archivos y validaciones.",
+      title: t("Planificar siguiente tarea"),
+      description: t("Define alcance y criterios de aceptación antes de implementar."),
+      prompt: t("Ayúdame a planificar la siguiente iteración sobre este proyecto definiendo archivos y validaciones."),
     },
     {
       icon: GitCompareArrows,
-      tag: "Revisar",
-      title: "Revisar estado Git",
-      description: "Comprueba cambios pendientes en el árbol de trabajo y posibles riesgos.",
-      prompt: "Revisa el estado actual de git y resume los cambios pendientes junto con posibles riesgos.",
+      tag: t("Revisar"),
+      title: t("Revisar estado Git"),
+      description: t("Comprueba cambios pendientes en el árbol de trabajo y posibles riesgos."),
+      prompt: t("Revisa el estado actual de git y resume los cambios pendientes junto con posibles riesgos."),
     },
   ],
-};
+});
 
 function dynamicGreeting(projectName?: string | null): string {
   const hour = new Date().getHours();
   const saludo =
     hour >= 6 && hour < 13
-      ? "Buenos días"
+      ? t("Buenos días")
       : hour >= 13 && hour < 20
-        ? "Buenas tardes"
-        : "Sesión nocturna";
+        ? t("Buenas tardes")
+        : t("Sesión nocturna");
   return projectName
-    ? `${saludo}. Orquestación local entre Claude Code y Google Antigravity, con memoria compartida.`
-    : `${saludo}. Orquestación local entre Claude Code y Google Antigravity.`;
+    ? t("{saludo}. Orquestación local entre Claude Code y Google Antigravity, con memoria compartida.", { saludo })
+    : t("{saludo}. Orquestación local entre Claude Code y Google Antigravity.", { saludo });
 }
 
 /** Título gigante: WarpText (React Bits), vidrio que se curva con el cursor sobre Archivo en negrita. */
@@ -187,13 +188,13 @@ function HeroDisplayTitle({ text }: { text: string }) {
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       className="relative w-full select-none"
-      style={{ height: "clamp(120px, 24vh, 200px)", color: "#e4e4e7" }}
+      style={{ height: "clamp(120px, calc(24vh / var(--ui-zoom, 1.33)), 200px)", color: "#e4e4e7" }}
     >
       <WarpText
         text={text}
         fontFamily="'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif"
         fontWeight={700}
-        fontSize="clamp(3.2rem, min(11vw, 16vh), 8.5rem)"
+        fontSize="clamp(3.2rem, min(calc(11vw / var(--ui-zoom, 1.33)), calc(16vh / var(--ui-zoom, 1.33))), 8.5rem)"
         letterSpacing="-0.03em"
         warpStrength={0.05}
         speed={0.4}
@@ -347,7 +348,17 @@ function LiveToolsBar({ tools }: { tools: ToolItem[] }) {
   );
 }
 
-function AssistantMessage({ message, live }: { message: Message; live: LiveTurn | null }) {
+function AssistantMessage({
+  message,
+  live,
+  showCost,
+  routerBackend,
+}: {
+  message: Message;
+  live: LiveTurn | null;
+  showCost: boolean;
+  routerBackend: Settings["routerBackend"] | null;
+}) {
   const [open, setOpen] = useState(false);
   const [showRouteNote, setShowRouteNote] = useState(false);
 
@@ -367,7 +378,7 @@ function AssistantMessage({ message, live }: { message: Message; live: LiveTurn 
   const tools = isLive ? live.tools : [];
   const stderr = isLive ? live.stderr.trim() : "";
   const totalMs = isLive && live.done ? live.done.totalMs : null;
-  const costUsd = isLive ? live.costUsd : null;
+  const costUsd = showCost && isLive ? live.costUsd : null;
 
   useEffect(() => {
     if (!isLive || !route?.reason) return;
@@ -455,7 +466,7 @@ function AssistantMessage({ message, live }: { message: Message; live: LiveTurn 
               {sourceBadge && (
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${sourceBadge.cls}`}
-                  title={source ? SOURCE_LABEL[source] : undefined}
+                  title={source ? sourceLabel(source, routerBackend) : undefined}
                 >
                   {source === "router" ? (
                     <RouterIcon size={10.5} />
@@ -534,7 +545,7 @@ function AssistantMessage({ message, live }: { message: Message; live: LiveTurn 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-zinc-300">
-                        {source ? SOURCE_LABEL[source] : "Decisión de enrutado"}
+                        {source ? sourceLabel(source, routerBackend) : t("Decisión de enrutado")}
                       </span>
                       {route?.effort && (
                         <span className="font-mono text-[10.5px] text-zinc-600">esfuerzo {route.effort}</span>
@@ -573,10 +584,10 @@ function AssistantMessage({ message, live }: { message: Message; live: LiveTurn 
         <div className="relative">
           {agent === "agy" && streaming ? (
             <motion.div initial={{ opacity: 0.7 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>
-              <MarkdownLazy content={deferred} />
+              <MarkdownLazy content={deferred} threadId={message.thread_id} />
             </motion.div>
           ) : (
-            <MarkdownLazy content={deferred} />
+            <MarkdownLazy content={deferred} threadId={message.thread_id} />
           )}
 
           {streaming && (
@@ -610,7 +621,7 @@ function AssistantMessage({ message, live }: { message: Message; live: LiveTurn 
       {!streaming && status === "cancelled" && (
         <div className="mt-3 flex items-center gap-2 rounded-card border border-amber-400/25 bg-amber-400/[0.06] px-3.5 py-2 text-[12px] text-amber-300">
           <AlertTriangle size={13.5} className="shrink-0 text-amber-400" />
-          <span>Ejecución cancelada por el usuario.</span>
+          <span>{t("Ejecución cancelada por el usuario.")}</span>
         </div>
       )}
 
@@ -618,17 +629,17 @@ function AssistantMessage({ message, live }: { message: Message; live: LiveTurn 
         <div className="mt-3 rounded-card border border-red-500/25 bg-red-500/[0.06] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-red-300">
           <div className="mb-0.5 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-red-400">
             <XCircle size={12} />
-            <span>{status === "timeout" ? "Tiempo límite excedido (timeout)" : "Error en el agente"}</span>
+            <span>{status === "timeout" ? t("Tiempo límite excedido (timeout)") : t("Error en el agente")}</span>
           </div>
           <p className="whitespace-pre-wrap break-words">
-            {error ?? "El subproceso terminó con un error."}
+            {error ?? t("El subproceso terminó con un error.")}
           </p>
         </div>
       )}
 
       {!streaming && content && (
         <div className="-ml-2 mt-2 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/msg:opacity-100">
-          <CopyButton text={content} label="Copiar respuesta" />
+          <CopyButton text={content} label={t("Copiar respuesta")} />
         </div>
       )}
     </motion.article>
@@ -713,13 +724,13 @@ function InlineHealthPills({ health }: { health: Health | null }) {
       name: "claude",
       ok: health.claude.found,
       icon: <ClaudeIcon size={12} />,
-      detail: health.claude.found ? "listo" : "ausente",
+      detail: health.claude.found ? t("listo") : "ausente",
     },
     {
       name: "agy",
       ok: health.agy.found,
       icon: <GeminiIcon size={12} />,
-      detail: health.agy.found ? "listo" : "ausente",
+      detail: health.agy.found ? t("listo") : "ausente",
     },
     {
       name: "ollama",
@@ -759,9 +770,13 @@ export function ChatView({
   onQuickPrompt,
   asciiScene = null,
   asciiOpacity = 0.45,
+  showCost = false,
+  routerBackend = null,
 }: {
   asciiScene?: string | null;
   asciiOpacity?: number;
+  showCost?: boolean;
+  routerBackend?: Settings["routerBackend"] | null;
   messages: Message[];
   live: LiveTurn | null;
   loading: boolean;
@@ -834,9 +849,9 @@ export function ChatView({
         {/* Texto y pastillas centrados en la columna, igual que el campo de abajo */}
         <div className="relative z-10 flex flex-col items-center">
           <p className="mt-3 max-w-lg text-center text-lg leading-relaxed text-zinc-400">
-            Vincula una carpeta local desde la barra lateral para orquestar{" "}
-            <span className="text-claude">Claude Code</span> y{" "}
-            <span className="text-gemini">Google Antigravity</span> sobre una misma memoria compartida.
+            {t("Vincula una carpeta local desde la barra lateral para orquestar")}{" "}
+            <span className="text-claude">Claude Code</span> {t("y")}{" "}
+            <span className="text-gemini">Google Antigravity</span> {t("sobre una misma memoria compartida.")}
           </p>
           <div className="mt-0">
             <InlineHealthPills health={health ?? null} />
@@ -890,7 +905,7 @@ export function ChatView({
       >
         <div className="mx-auto flex w-full max-w-[860px] flex-col gap-8 px-6 pb-52 pt-8 sm:px-8">
           {loading && messages.length === 0 && (
-            <div aria-busy="true" aria-label="Cargando conversación" className="flex flex-col gap-6 py-10">
+            <div aria-busy="true" aria-label={t("Cargando conversación")} className="flex flex-col gap-6 py-10">
               <SkeletonTurn lines={2} />
               <SkeletonTurn lines={4} align="right" />
               <SkeletonTurn lines={3} />
@@ -945,7 +960,7 @@ export function ChatView({
               {/* Control discreto para mostrar/ocultar tarjetas de arranque rápido */}
               <div className="relative z-10 mt-9 flex w-full items-center justify-between border-b border-line pb-2.5">
                 <span className={`font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 ${asciiScene ? "rounded-md bg-bg/80 px-2 py-0.5" : ""}`}>
-                  Inicio rápido
+                  {t("Inicio rápido")}
                 </span>
                 {onToggleStarters && (
                   <button
@@ -954,7 +969,7 @@ export function ChatView({
                     className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] text-zinc-500 transition-colors hover:bg-white/[0.04] hover:text-zinc-200 ${asciiScene ? "bg-bg/80" : ""}`}
                   >
                     {hideStarters ? <Eye size={12.5} /> : <EyeOff size={12.5} />}
-                    <span>{hideStarters ? "Mostrar sugerencias" : "Lienzo limpio"}</span>
+                    <span>{hideStarters ? t("Mostrar sugerencias") : "Lienzo limpio"}</span>
                   </button>
                 )}
               </div>
@@ -969,7 +984,7 @@ export function ChatView({
                     className="relative z-10 w-full overflow-hidden pt-3.5"
                   >
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      {STARTERS_BY_PROFILE[userProfile].map((card) => (
+                      {STARTERS_BY_PROFILE()[userProfile].map((card) => (
                         <SpotlightCard
                           key={card.title}
                           icon={card.icon}
@@ -990,13 +1005,13 @@ export function ChatView({
             m.role === "user" ? (
               <UserMessage key={m.id} message={m} />
             ) : (
-              <AssistantMessage key={m.id} message={m} live={live} />
+              <AssistantMessage key={m.id} message={m} live={live} showCost={showCost} routerBackend={routerBackend} />
             ),
           )}
 
           {live?.lost && !live.done && (
             <div className="rounded-card border border-amber-400/25 bg-amber-400/[0.06] px-3.5 py-2.5 text-[12.5px] text-amber-300">
-              Se interrumpió el stream SSE con el servidor local. Recarga la ventana para sincronizar el estado guardado.
+              {t("Se interrumpió el stream SSE con el servidor local. Recarga la ventana para sincronizar el estado guardado.")}
             </div>
           )}
         </div>

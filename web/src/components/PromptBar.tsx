@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ArrowUp, FolderGit2, GitBranch, Slash, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -15,10 +16,10 @@ const MODE_GLOW: Record<ThreadMode, string> = {
   agy: "66,133,244",
 };
 
-const MODES: { value: ThreadMode; label: string; title: string }[] = [
-  { value: "auto", label: "Auto", title: "Auto (Router local)" },
-  { value: "claude", label: "Claude", title: "Forzar Claude Code" },
-  { value: "agy", label: "Gemini", title: "Forzar Google Antigravity (agy)" },
+const MODES = (): { value: ThreadMode; label: string; title: string }[] => [
+  { value: "auto", label: "Auto", title: t("Auto (Router local)") },
+  { value: "claude", label: "Claude", title: t("Forzar Claude Code") },
+  { value: "agy", label: "Gemini", title: t("Forzar Google Antigravity (agy)") },
 ];
 
 export function PromptBar({
@@ -267,14 +268,14 @@ export function PromptBar({
             }}
             placeholder={
               disabled
-                ? (disabledReason ?? "Selecciona un proyecto para comenzar")
+                ? (disabledReason ?? t("Selecciona un proyecto para comenzar"))
                 : running
                   ? activeAgent === "claude"
-                    ? "Claude está respondiendo… pulsa Esc o Detener para cancelar"
+                    ? t("Claude está respondiendo… pulsa Esc o Detener para cancelar")
                     : activeAgent === "agy"
-                      ? "Gemini está respondiendo… pulsa Esc o Detener para cancelar"
-                      : "Router evaluando prompt… pulsa Esc para cancelar"
-                  : "Escribe un prompt o usa / para invocar un Prompt Pack…"
+                      ? t("Gemini está respondiendo… pulsa Esc o Detener para cancelar")
+                      : t("Router evaluando prompt… pulsa Esc para cancelar")
+                  : t("Escribe un prompt o usa / para invocar un Prompt Pack…")
             }
             disabled={disabled}
             className="prompt-input block min-h-[62px] max-h-[240px] w-full resize-none bg-transparent px-5 pb-2 pt-4 text-base leading-relaxed text-zinc-100 outline-none ring-0 placeholder:text-zinc-500 focus:outline-none focus:ring-0 focus-visible:outline-none disabled:cursor-not-allowed"
@@ -285,10 +286,10 @@ export function PromptBar({
               {/* Selector tipo pill: Auto | Claude | Gemini */}
               <div
                 role="radiogroup"
-                aria-label="Modo de ejecución"
+                aria-label={t("Modo de ejecución")}
                 className="relative flex items-center rounded-full border border-line bg-bg p-0.5"
               >
-                {MODES.map((o) => {
+                {MODES().map((o) => {
                   const active = mode === o.value;
                   return (
                     <button
@@ -329,7 +330,7 @@ export function PromptBar({
               {/* Selector de modelo directo para el agente forzado */}
               {mode !== "auto" && (
                 <ModelPicker
-                  ariaLabel={`Modelo de ${AGENT_LABEL[mode]}`}
+                  ariaLabel={t("Modelo de {agent}", { agent: AGENT_LABEL[mode] })}
                   families={modelFamilies}
                   value={model}
                   disabled={running || !onModelChange}
@@ -343,7 +344,7 @@ export function PromptBar({
                 title={
                   isWorktree
                     ? `Aislamiento en git worktree${worktreeBranch ? ` (${worktreeBranch})` : ""}`
-                    : "Ejecución directa sobre el directorio del proyecto"
+                    : t("Ejecución directa sobre el directorio del proyecto")
                 }
               >
                 {isWorktree ? (
@@ -359,7 +360,7 @@ export function PromptBar({
                 ) : (
                   <>
                     <FolderGit2 size={11.5} className="shrink-0 text-zinc-500" />
-                    <span>Proyecto</span>
+                    <span>{t("Proyecto")}</span>
                   </>
                 )}
               </div>
@@ -375,10 +376,10 @@ export function PromptBar({
                       ? "border-line-strong bg-raised text-zinc-100"
                       : "border-line bg-white/[0.02] text-zinc-500 hover:border-line-strong hover:text-zinc-200"
                   }`}
-                  title="Abrir comandos de Prompt Packs activos (/)"
+                  title={t("Abrir comandos de Prompt Packs activos (/)")}
                 >
                   <Slash size={10.5} />
-                  <span>Comandos ({slashCommands.length})</span>
+                  <span>{t("Comandos")} ({slashCommands.length})</span>
                 </button>
               )}
             </div>
@@ -395,11 +396,11 @@ export function PromptBar({
                   transition={{ duration: 0.14 }}
                   onClick={onCancel}
                   className="inline-flex h-9 items-center gap-1.5 rounded-full border border-red-400/25 bg-red-500/15 px-3.5 text-[12px] font-medium text-red-200 transition-colors hover:bg-red-500/25"
-                  title="Detener ejecución en curso (Esc)"
-                  aria-label="Detener"
+                  title={t("Detener ejecución en curso (Esc)")}
+                  aria-label={t("Detener")}
                 >
                   <Square size={10.5} fill="currentColor" />
-                  <span className="hidden sm:inline">Detener</span>
+                  <span className="hidden sm:inline">{t("Detener")}</span>
                 </motion.button>
               ) : (
                 <motion.div
@@ -412,8 +413,8 @@ export function PromptBar({
                   <MetalButton
                     onClick={() => void submit()}
                     disabled={!text.trim() || sending || disabled}
-                    title="Enviar prompt (Enter)"
-                    aria-label="Enviar"
+                    title={t("Enviar prompt (Enter)")}
+                    aria-label={t("Enviar")}
                   >
                     <ArrowUp size={16} strokeWidth={2.3} />
                   </MetalButton>
@@ -429,22 +430,22 @@ export function PromptBar({
             <span className="inline-flex items-center gap-1.5 text-amber-400/90">
               <AlertTriangle size={11} />
               <span>
-                Router local no disponible · Auto usará{" "}
+                {settings?.routerBackend === "haiku" ? t("Clasificador (Haiku) no disponible") : "Router local no disponible"} · Auto usará{" "}
                 <strong className="font-medium">
-                  {settings ? AGENT_LABEL[settings.fallbackAgent] : "el agente de fallback"}
+                  {settings ? AGENT_LABEL[settings.routerBackend === "haiku" ? "agy" : settings.fallbackAgent] : t("el agente de fallback")}
                 </strong>
               </span>
             </span>
           ) : (
             <span>
-              <kbd className="font-mono text-[10.5px]">Enter</kbd> enviar ·{" "}
-              <kbd className="font-mono text-[10.5px]">Shift+Enter</kbd> salto ·{" "}
-              <kbd className="font-mono text-[10.5px]">/</kbd> comandos ·{" "}
-              <kbd className="font-mono text-[10.5px]">Ctrl+K</kbd> cambiar hilo
+              <kbd className="font-mono text-[10.5px]">Enter</kbd> {t("enviar")} ·{" "}
+              <kbd className="font-mono text-[10.5px]">Shift+Enter</kbd> {t("salto")} ·{" "}
+              <kbd className="font-mono text-[10.5px]">/</kbd> {t("comandos")} ·{" "}
+              <kbd className="font-mono text-[10.5px]">Ctrl+K</kbd> {t("cambiar hilo")}
               {running && (
                 <>
                   {" "}
-                  · <kbd className="font-mono text-[10.5px]">Esc</kbd> detener
+                  · <kbd className="font-mono text-[10.5px]">Esc</kbd> {t("detener")}
                 </>
               )}
             </span>

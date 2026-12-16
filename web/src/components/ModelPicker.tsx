@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelFamily, ModelVariant } from "../types";
@@ -19,7 +20,7 @@ export function ModelPicker({
   families,
   value,
   onChange,
-  autoLabel = "Automático (router)",
+  autoLabel = t("Automático (router)"),
   ariaLabel,
   disabled,
 }: {

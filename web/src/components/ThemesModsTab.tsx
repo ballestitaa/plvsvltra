@@ -1,6 +1,8 @@
-import { Check, Code2, Download, Palette, RotateCcw, Sparkles, Upload } from "lucide-react";
+import { t } from "../lib/i18n";
+import { Check, Download, RotateCcw, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { AsciiScenePicker } from "./AsciiScenePicker";
+import { Row, Section } from "./settingsUi";
 import {
   DEFAULT_APPEARANCE,
   PROMPT_PACKS,
@@ -14,7 +16,9 @@ export function ThemesModsTab({
   appearance,
   onChange,
   onUseCommand,
+  view,
 }: {
+  view: "appearance" | "extensions";
   appearance: AppearanceState;
   onChange: (next: AppearanceState) => void;
   onUseCommand?: (prompt: string) => void;
@@ -56,38 +60,17 @@ export function ThemesModsTab({
       setImportSuccess(`Tema "${next.presetId}" importado correctamente.`);
       window.setTimeout(() => setImportSuccess(null), 3000);
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : "Archivo JSON no válido.");
+      setImportError(err instanceof Error ? err.message : t("Archivo JSON no válido."));
     }
   }
 
-  return (
-    <div className="space-y-6">
-      {/* 0. Fondo ASCII de la pantalla de inicio */}
-      <section>
-        <div className="mb-3 flex items-center gap-2">
-          <Sparkles size={14} className="text-zinc-400" />
-          <h3 className="text-[13px] font-semibold text-zinc-100">Fondo ASCII</h3>
-        </div>
-        <AsciiScenePicker
-          scene={appearance.asciiScene}
-          opacity={appearance.asciiOpacity}
-          onSceneChange={(asciiScene) => onChange({ ...appearance, asciiScene })}
-          onOpacityChange={(asciiOpacity) => onChange({ ...appearance, asciiOpacity })}
-        />
-      </section>
-
-      {/* 1. Presets instalables en 1 clic */}
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Palette size={14} className="text-zinc-400" />
-            <h3 className="text-[13px] font-semibold text-zinc-100">Temas predefinidos</h3>
-          </div>
-          <span className="font-mono text-[11px] text-zinc-500">Aplicar en 1 clic</span>
-        </div>
-
+  if (view === "appearance") {
+    return (
+      <div className="space-y-6">
+        <Section title={t("Tema de color")}>
+          <Row stacked>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {THEME_PRESETS.map((preset) => {
+          {THEME_PRESETS().map((preset) => {
             const active = appearance.presetId === preset.id;
             const [bg, sidebar, primary, accent] = preset.swatches;
 
@@ -140,22 +123,29 @@ export function ThemesModsTab({
             );
           })}
         </div>
-      </section>
+          </Row>
+        </Section>
 
-      {/* 2. Galería de Prompt Packs / Slash Commands */}
-      <section className="border-t border-line pt-5">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles size={14} className="text-zinc-400" />
-            <h3 className="text-[13px] font-semibold text-zinc-100">Prompt Packs &amp; Slash Commands</h3>
-          </div>
-          <span className="font-mono text-[11px] text-zinc-500">
-            Escribe <code className="text-zinc-300">/</code> en el chat
-          </span>
-        </div>
+        <Section title={t("Fondo de la pantalla de inicio")}>
+          <Row stacked>
+            <AsciiScenePicker
+              scene={appearance.asciiScene}
+              opacity={appearance.asciiOpacity}
+              onSceneChange={(asciiScene) => onChange({ ...appearance, asciiScene })}
+              onOpacityChange={(asciiOpacity) => onChange({ ...appearance, asciiOpacity })}
+            />
+          </Row>
+        </Section>
+      </div>
+    );
+  }
 
+  return (
+    <div className="space-y-6">
+      <Section title={t("Paquetes de comandos")}>
+        <Row stacked description={t("Actívalos y escribe / en el chat para usar sus comandos.")}>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {PROMPT_PACKS.map((pack) => {
+          {PROMPT_PACKS().map((pack) => {
             const enabled = appearance.enabledPacks.includes(pack.id);
             return (
               <div
@@ -190,7 +180,7 @@ export function ThemesModsTab({
                       key={cmd.command}
                       type="button"
                       onClick={() => onUseCommand?.(cmd.prompt)}
-                      title={`Usar en el chat: ${cmd.label}`}
+                      title={t("Usar en el chat: {label}", { label: cmd.label })}
                       className="rounded-md border border-line bg-panel px-2 py-0.5 font-mono text-[10.5px] text-zinc-300 transition-colors hover:border-line-strong hover:text-zinc-100"
                     >
                       {cmd.command}
@@ -201,16 +191,12 @@ export function ThemesModsTab({
             );
           })}
         </div>
-      </section>
+        </Row>
+      </Section>
 
-      {/* 3. Editor de Mods CSS personalizados e Importar/Exportar JSON */}
-      <section className="border-t border-line pt-5">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Code2 size={14} className="text-zinc-400" />
-            <h3 className="text-[13px] font-semibold text-zinc-100">Mod CSS personalizado</h3>
-          </div>
-
+      <Section
+        title={t("CSS propio y archivo de tema")}
+        aside={
           <div className="flex items-center gap-1.5">
             <input
               ref={fileInput}
@@ -242,13 +228,14 @@ export function ThemesModsTab({
               type="button"
               onClick={() => onChange(DEFAULT_APPEARANCE)}
               className="btn !px-2 !py-1 text-[11px]"
-              title="Restablecer tema Noir y limpiar CSS custom"
+              title={t("Restablecer tema Noir y limpiar CSS custom")}
             >
               <RotateCcw size={11.5} />
             </button>
           </div>
-        </div>
-
+        }
+      >
+        <Row stacked description={t("Sobrescribe estilos en vivo. Importar y exportar incluyen tema, fondo, paquetes y CSS.")}>
         <textarea
           value={appearance.customCss}
           onChange={(e) => onChange({ ...appearance, customCss: e.target.value })}
@@ -258,7 +245,7 @@ export function ThemesModsTab({
           className="field min-h-[115px] resize-y font-mono !text-[11.5px] leading-relaxed"
         />
         <p className="mt-1.5 text-[11px] text-zinc-500">
-          Se guarda localmente en <code className="font-mono">localStorage</code> y se inyecta al instante sin recargar.
+          {t("Se guarda localmente en")} <code className="font-mono">localStorage</code> {t("y se inyecta al instante sin recargar.")}
         </p>
 
         {importError && (
@@ -271,7 +258,8 @@ export function ThemesModsTab({
             {importSuccess}
           </p>
         )}
-      </section>
+        </Row>
+      </Section>
     </div>
   );
 }

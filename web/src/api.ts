@@ -1,3 +1,4 @@
+import { t } from "./lib/i18n";
 import type {
   ContextResponse,
   GitSnapshot,
@@ -33,7 +34,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "No se puede conectar con el servidor de PlvsVltra (¿está arrancado?).");
+    throw new ApiError(0, t("No se puede conectar con el servidor de PlvsVltra (¿está arrancado?)."));
   }
   const text = await res.text();
   let data: unknown = null;
@@ -46,7 +47,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (!res.ok) {
     const message = (data as { error?: string } | null)?.error ?? `Error ${res.status}`;
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, t(message));
   }
   return data as T;
 }
@@ -76,6 +77,8 @@ export const api = {
     return request<{ deleted: boolean; keptWorktree: string | null }>("DELETE", `/threads/${id}${qs ? `?${qs}` : ""}`);
   },
   messages: (threadId: string) => request<Message[]>("GET", `/threads/${threadId}/messages`),
+  openThreadFile: (threadId: string, path: string) =>
+    request<{ opened: string }>("POST", `/threads/${threadId}/open-file`, { path }),
 
   startTurn: (threadId: string, prompt: string, mode: ThreadMode, model: string | null) =>
     request<StartedTurn>("POST", `/threads/${threadId}/turns`, { prompt, mode, model }),
@@ -105,7 +108,7 @@ export const api = {
       });
     } catch (err) {
       if (opts.signal?.aborted) return;
-      throw new ApiError(0, err instanceof Error ? err.message : "No se pudo conectar con el servidor.");
+      throw new ApiError(0, err instanceof Error ? err.message : t("No se pudo conectar con el servidor."));
     }
     if (!res.ok || !res.body) {
       const text = await res.text().catch(() => "");

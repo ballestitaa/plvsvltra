@@ -1,13 +1,21 @@
+import { t } from "./i18n";
 import type { AgentId, Health, RouteSource, Settings } from "../types";
 
 export const AGENT_LABEL: Record<AgentId, string> = { claude: "Claude", agy: "Gemini" };
 
-export const SOURCE_LABEL: Record<RouteSource, string> = {
-  router: "Router local (Ollama)",
-  forced: "Selector manual",
-  manual: "Selección manual",
-  fallback: "Fallback (router no disponible)",
-};
+export const SOURCE_LABEL = (): Record<RouteSource, string> => ({
+  router: t("Router local (Ollama)"),
+  forced: t("Selector manual"),
+  manual: t("Selección manual"),
+  fallback: t("Fallback (router no disponible)"),
+});
+
+/** Etiqueta de la traza. "router" depende del clasificador: Haiku (CLI) u Ollama local. */
+export function sourceLabel(source: RouteSource, routerBackend: Settings["routerBackend"] | null | undefined): string {
+  if (source === "router") return routerBackend === "haiku" ? t("Router (Haiku · claude)") : t("Router local (Ollama)");
+  if (source === "fallback") return routerBackend === "haiku" ? t("Fallback (Haiku no disponible)") : t("Fallback (Ollama no disponible)");
+  return SOURCE_LABEL()[source];
+}
 
 export interface RouterStatus {
   kind: "router" | "fallback" | "unknown";
@@ -18,28 +26,44 @@ export interface RouterStatus {
 /** Qué hará el modo Auto ahora mismo, según el estado de Ollama y el agente de fallback. */
 export function routerStatus(health: Health | null, settings: Settings | null): RouterStatus {
   if (!health || !settings) {
-    return { kind: "unknown", title: "Router: comprobando…", detail: "Aún no hay datos del servidor." };
+    return { kind: "unknown", title: t("Router: comprobando…"), detail: t("Aún no hay datos del servidor.") };
   }
   const o = health.ollama;
-  const fallback = `${AGENT_LABEL[settings.fallbackAgent]}${settings.fallbackAgent === "agy" ? " (agy)" : ""}`;
+  // Con Haiku el respaldo es siempre Gemini (ver effectiveFallback en el servidor).
+  const fb = settings.routerBackend === "haiku" ? "agy" : settings.fallbackAgent;
+  const fallback = `${AGENT_LABEL[fb]}${fb === "agy" ? " (agy)" : ""}`;
+  if (settings.routerBackend === "haiku") {
+    if (health.claude.found) {
+      return {
+        kind: "router",
+        title: t("Router activo · Haiku (CLI)"),
+        detail: t("Haiku clasifica cada prompt con claude, con esfuerzo bajo. Si falla, usa {fallback}.", { fallback }),
+      };
+    }
+    return {
+      kind: "fallback",
+      title: `Fallback → ${fallback}`,
+      detail: health.claude.error ?? t("El CLI de Claude no está disponible para clasificar."),
+    };
+  }
   if (o.running && o.modelAvailable) {
     return {
       kind: "router",
-      title: `Router activo · ${o.model}`,
-      detail: `Ollama responde en ${o.url}. Auto clasifica cada prompt; si falla, usa ${fallback}.`,
+      title: t("Router activo · {model}", { model: o.model }),
+      detail: t("Ollama responde en {url}. Auto clasifica cada prompt; si falla, usa {fallback}.", { url: o.url, fallback }),
     };
   }
   if (o.running && o.modelAvailable === false) {
     return {
       kind: "fallback",
       title: `Fallback → ${fallback}`,
-      detail: `Ollama está en marcha pero falta el modelo ${o.model}. Descárgalo con: ollama pull ${o.model}`,
+      detail: t("Ollama está en marcha pero falta el modelo {model}. Descárgalo con: ollama pull {model}", { model: o.model }),
     };
   }
   return {
     kind: "fallback",
     title: `Fallback → ${fallback}`,
-    detail: o.error ?? "Ollama no está disponible.",
+    detail: o.error ?? t("Ollama no está disponible."),
   };
 }
 
@@ -52,9 +76,9 @@ export function formatDuration(ms: number): string {
 export function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
   const m = Math.floor(diff / 60000);
-  if (m < 1) return "ahora";
-  if (m < 60) return `hace ${m} min`;
+  if (m < 1) return t("ahora");
+  if (m < 60) return t("hace {n} min", { n: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `hace ${h} h`;
-  return `hace ${Math.floor(h / 24)} d`;
+  if (h < 24) return t("hace {n} h", { n: h });
+  return t("hace {n} d", { n: Math.floor(h / 24) });
 }

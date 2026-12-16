@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 export type ThemePresetId =
   | "plvsvltra-noir"
   | "imperial-gold"
@@ -44,7 +45,7 @@ const FONT_SANS = '"Inter Variable", Inter, ui-sans-serif, system-ui, -apple-sys
 const FONT_MONO =
   '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
-export const THEME_PRESETS: ThemePreset[] = [
+export const THEME_PRESETS = (): ThemePreset[] => [
   {
     id: "plvsvltra-noir",
     name: "PlvsVltra Noir",
@@ -79,7 +80,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "imperial-gold",
     name: "Imperial Gold",
-    tagline: "Negro carbón con dorado antiguo y carmesí imperial.",
+    tagline: t("Negro carbón con dorado antiguo y carmesí imperial."),
     scheme: "dark",
     swatches: ["#0B0A09", "#141210", "#D4AF37", "#C84B4B"],
     vars: {
@@ -110,7 +111,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "lucentum-light",
     name: "Lucentum Light",
-    tagline: "Papel marfil cálido inspirado en ediciones impresas y Arc.",
+    tagline: t("Papel marfil cálido inspirado en ediciones impresas y Arc."),
     scheme: "light",
     swatches: ["#F7F5F0", "#EFECE5", "#18181B", "#C25638"],
     vars: {
@@ -141,7 +142,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "phosphor-terminal",
     name: "Phosphor Terminal",
-    tagline: "Consola monocroma de fósforo verde y geometría precisa.",
+    tagline: t("Consola monocroma de fósforo verde y geometría precisa."),
     scheme: "dark",
     swatches: ["#050A07", "#0A120D", "#39FF88", "#10B981"],
     vars: {
@@ -172,7 +173,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "cyber-cian",
     name: "Cyber Cian",
-    tagline: "Azul noche abisal con trazos neón frío e índigo.",
+    tagline: t("Azul noche abisal con trazos neón frío e índigo."),
     scheme: "dark",
     swatches: ["#050914", "#0A1022", "#00E5FF", "#8B5CF6"],
     vars: {
@@ -216,48 +217,48 @@ export interface PromptPack {
   commands: Omit<SlashCommandItem, "packId">[];
 }
 
-export const PROMPT_PACKS: PromptPack[] = [
+export const PROMPT_PACKS = (): PromptPack[] => [
   {
     id: "arch-refactor",
     name: "Arquitectura & Refactor",
-    description: "Comandos para auditar diseño modular, deuda técnica y planes seguros.",
+    description: t("Comandos para auditar diseño modular, deuda técnica y planes seguros."),
     commands: [
       {
         command: "/audit",
-        label: "Auditoría arquitectónica completa",
+        label: t("Auditoría arquitectónica completa"),
         prompt:
-          "Realiza una auditoría arquitectónica del proyecto: límites entre módulos, acoplamiento, manejo de errores y puntos de mejora prioritarios.",
+          t("Realiza una auditoría arquitectónica del proyecto: límites entre módulos, acoplamiento, manejo de errores y puntos de mejora prioritarios."),
       },
       {
         command: "/plan",
-        label: "Plan técnico antes de tocar código",
+        label: t("Plan técnico antes de tocar código"),
         prompt:
-          "Traza un plan de implementación paso a paso antes de editar ningún archivo, detallando impacto, riesgos y cómo verificarlo.",
+          t("Traza un plan de implementación paso a paso antes de editar ningún archivo, detallando impacto, riesgos y cómo verificarlo."),
       },
       {
         command: "/refactor",
         label: "Refactor limpio preservando contratos",
         prompt:
-          "Analiza el código reciente y propón una refactorización que reduzca complejidad sin romper ningún contrato público ni test.",
+          t("Analiza el código reciente y propón una refactorización que reduzca complejidad sin romper ningún contrato público ni test."),
       },
     ],
   },
   {
     id: "git-release",
     name: "Git & Code Review",
-    description: "Inspección de diffs, detección de regresiones y notas de commit.",
+    description: t("Inspección de diffs, detección de regresiones y notas de commit."),
     commands: [
       {
         command: "/review-diff",
         label: "Revisar git diff actual",
         prompt:
-          "Inspecciona el `git diff` actual línea por línea buscando bugs sutiles, condiciones de carrera, tipos débiles o regresiones.",
+          t("Inspecciona el `git diff` actual línea por línea buscando bugs sutiles, condiciones de carrera, tipos débiles o regresiones."),
       },
       {
         command: "/commit-msg",
         label: "Redactar Conventional Commit",
         prompt:
-          "Revisa los archivos modificados en git y redacta un mensaje Conventional Commits conciso explicando la intención del cambio.",
+          t("Revisa los archivos modificados en git y redacta un mensaje Conventional Commits conciso explicando la intención del cambio."),
       },
     ],
   },
@@ -268,34 +269,34 @@ export const PROMPT_PACKS: PromptPack[] = [
     commands: [
       {
         command: "/polish-ui",
-        label: "Pulir jerarquía visual y micro-interacciones",
+        label: t("Pulir jerarquía visual y micro-interacciones"),
         prompt:
-          "Revisa los componentes visuales del frontend y mejora espaciados, contraste, estados hover/focus y micro-animaciones.",
+          t("Revisa los componentes visuales del frontend y mejora espaciados, contraste, estados hover/focus y micro-animaciones."),
       },
       {
         command: "/a11y",
-        label: "Verificar accesibilidad y teclado",
+        label: t("Verificar accesibilidad y teclado"),
         prompt:
-          "Audita la navegación por teclado, roles ARIA, foco visible y contraste en los componentes principales de la interfaz.",
+          t("Audita la navegación por teclado, roles ARIA, foco visible y contraste en los componentes principales de la interfaz."),
       },
     ],
   },
   {
     id: "debug-tests",
-    name: "Diagnóstico & Tests",
-    description: "Caza de causa raíz y cobertura de casos borde.",
+    name: t("Diagnóstico & Tests"),
+    description: t("Caza de causa raíz y cobertura de casos borde."),
     commands: [
       {
         command: "/root-cause",
-        label: "Investigar causa raíz antes de parchear",
+        label: t("Investigar causa raíz antes de parchear"),
         prompt:
-          "Investiga la causa raíz con hipótesis ordenadas por evidencia antes de proponer cualquier parche sobre el código.",
+          t("Investiga la causa raíz con hipótesis ordenadas por evidencia antes de proponer cualquier parche sobre el código."),
       },
       {
         command: "/edge-tests",
-        label: "Añadir tests de casos borde",
+        label: t("Añadir tests de casos borde"),
         prompt:
-          "Identifica los casos borde críticos sin cobertura de tests y escribe pruebas enfocadas y deterministas para blindarlos.",
+          t("Identifica los casos borde críticos sin cobertura de tests y escribe pruebas enfocadas y deterministas para blindarlos."),
       },
     ],
   },
@@ -333,7 +334,7 @@ export function loadAppearance(): AppearanceState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_APPEARANCE;
     const parsed = JSON.parse(raw) as Partial<AppearanceState>;
-    const validPreset = THEME_PRESETS.some((p) => p.id === parsed.presetId)
+    const validPreset = THEME_PRESETS().some((p) => p.id === parsed.presetId)
       ? (parsed.presetId as ThemePresetId)
       : DEFAULT_APPEARANCE.presetId;
     return {
@@ -365,7 +366,7 @@ export function saveAppearance(state: AppearanceState): void {
 }
 
 export function applyAppearance(state: AppearanceState): void {
-  const preset = THEME_PRESETS.find((p) => p.id === state.presetId) ?? THEME_PRESETS[0]!;
+  const preset = THEME_PRESETS().find((p) => p.id === state.presetId) ?? THEME_PRESETS()[0]!;
   const root = document.documentElement;
 
   root.dataset.theme = preset.id;
@@ -392,7 +393,7 @@ export function applyAppearance(state: AppearanceState): void {
 export function getActiveSlashCommands(enabledPacks: readonly string[]): SlashCommandItem[] {
   const activeSet = new Set(enabledPacks);
   const out: SlashCommandItem[] = [];
-  for (const pack of PROMPT_PACKS) {
+  for (const pack of PROMPT_PACKS()) {
     if (!activeSet.has(pack.id)) continue;
     for (const cmd of pack.commands) {
       out.push({ ...cmd, packId: pack.id });
@@ -404,9 +405,9 @@ export function getActiveSlashCommands(enabledPacks: readonly string[]): SlashCo
 export function parseImportedThemeJson(raw: string): AppearanceState {
   const data = JSON.parse(raw) as Partial<AppearanceState>;
   if (!data || typeof data !== "object") {
-    throw new Error("El JSON no contiene un objeto de configuración válido.");
+    throw new Error(t("El JSON no contiene un objeto de configuración válido."));
   }
-  const presetId = THEME_PRESETS.some((p) => p.id === data.presetId)
+  const presetId = THEME_PRESETS().some((p) => p.id === data.presetId)
     ? (data.presetId as ThemePresetId)
     : "plvsvltra-noir";
   const customCss = typeof data.customCss === "string" ? data.customCss.slice(0, 40_000) : "";
