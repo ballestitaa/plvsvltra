@@ -28,20 +28,29 @@ interface Op {
   title: string;
   text: string;
   scope: "project" | "global";
-  core: boolean;
+  /** null = el modelo no lo dijo: al sobrescribir se conserva el que había. */
+  core: boolean | null;
   remove: boolean;
 }
 
 const tokens = (s: string) => Math.ceil(s.length / 4);
 const clip = (s: string, max: number) => (s.trim().length > max ? `${s.trim().slice(0, max - 1)}…` : s.trim());
 
-export function parseEntries(md: string): Entry[] {
+/** Trocea por encabezados `## `; la posición 0 es el preámbulo que haya escrito el usuario. */
+const splitBlocks = (md: string) => md.replace(/^\uFEFF/, "").split(/^## /m);
+// Un título o un texto del modelo no puede abrir otro recuerdo al volver a leer el archivo.
+const cleanTitle = (s: string) => clip(s.replace(/\s+/g, " "), TITLE_MAX);
+const cleanText = (s: string) => clip(s.replace(/^##(?=\s)/gm, "###"), TEXT_MAX);
+
+export function parseEntries(md: string, prefix: "g" | "m" = "m"): Entry[] {
   const out: Entry[] = [];
-  for (const block of md.split(/^## /m).slice(1)) {
+  for (const block of splitBlocks(md).slice(1)) {
     const [head = "", ...rest] = block.split(/\r?\n/);
-    const m = /^(\w+) · (.+?)( \[núcleo\])?\s*$/.exec(head);
+    const m = /^(?:([gm]\d+) · )?(.+?)(\s*\[núcleo\])?\s*$/.exec(head);
     if (m) out.push({ id: m[1] ?? "", title: m[2] ?? "", core: Boolean(m[3]), text: rest.join("\n").trim() });
   }
+  // Los escritos a mano sin id reciben uno; si no, se perderían al reescribir el archivo.
+  for (const e of out) if (!e.id) e.id = nextId(prefix, out);
   return out;
 }
 
@@ -68,17 +77,18 @@ export function parseOps(raw: string): Op[] {
   const ops = (parseJson(raw) as { ops?: unknown } | null)?.ops;
   if (!Array.isArray(ops)) return [];
   const out: Op[] = [];
-  for (const o of ops as Record<string, unknown>[]) {
+  for (const o of ops as (Record<string, unknown> | null)[]) {
+    if (!o) continue;
     const remove = o.delete === true;
     if (typeof o.title !== "string" || !o.title.trim()) {
       if (!(remove && typeof o.id === "string")) continue;
     }
     out.push({
       id: typeof o.id === "string" && o.id ? o.id : null,
-      title: clip(typeof o.title === "string" ? o.title : "", TITLE_MAX),
-      text: clip(typeof o.text === "string" ? o.text : "", TEXT_MAX),
+      title: cleanTitle(typeof o.title === "string" ? o.title : ""),
+      text: cleanText(typeof o.text === "string" ? o.text : ""),
       scope: o.scope === "global" ? "global" : "project",
-      core: o.core === true,
+      core: typeof o.core === "boolean" ? o.core : null,
       remove,
     });
   }
@@ -114,18 +124,25 @@ export class MemoryService {
     return join(projectPath, ".plvsvltra", "memory.md");
   }
 
-  private async load(file: string): Promise<Entry[]> {
+  /** "" solo si no existe: con cualquier otro error, seguir acabaría pisando la memoria con una vacía. */
+  private async read(file: string): Promise<string> {
     try {
-      return parseEntries(await readFile(file, "utf8"));
-    } catch {
-      return [];
+      return await readFile(file, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
+      throw err;
     }
+  }
+
+  private async load(file: string): Promise<Entry[]> {
+    return parseEntries(await this.read(file), file === this.globalFile() ? "g" : "m");
   }
 
   private async save(file: string, entries: readonly Entry[]): Promise<void> {
     await mkdir(dirname(file), { recursive: true });
+    const preamble = (splitBlocks(await this.read(file))[0] ?? "").trim();
     const tmp = `${file}.${process.pid}.tmp`;
-    await writeFile(tmp, renderEntries(entries), "utf8");
+    await writeFile(tmp, [preamble, renderEntries(entries)].filter(Boolean).join("\n\n"), "utf8");
     await rename(tmp, file);
   }
 
@@ -171,27 +188,38 @@ export class MemoryService {
       `Memoria actual:\n${current}\n\nIntercambio:\n<<<\nUsuario: ${clip(i.prompt, 2000)}\nAsistente: ${clip(i.answer, 3000)}\n>>>`,
     );
 
-    let changed = false;
-    for (const op of parseOps(raw)) {
-      const lists = [g, p];
-      const hit = op.id ? lists.map((l) => ({ l, at: l.findIndex((e) => e.id === op.id) })).find((h) => h.at >= 0) : undefined;
-      if (hit) {
-        const old = hit.l[hit.at];
-        if (!old) continue;
+    const ops = parseOps(raw);
+    if (ops.length === 0) return;
+    // Se relee tras la llamada al modelo para no pisar ediciones hechas a mano mientras respondía.
+    const [globalNow, projectNow] = await Promise.all([this.load(gFile), this.load(pFile)]);
+    const dirty = new Set<Entry[]>();
+    for (const op of ops) {
+      const hit = op.id
+        ? [globalNow, projectNow].map((l) => ({ l, at: l.findIndex((e) => e.id === op.id) })).find((h) => h.at >= 0)
+        : undefined;
+      const old = hit?.l[hit.at];
+      // La memoria global no se toca sin petición explícita, tampoco por id.
+      const locked = hit?.l === globalNow && !forced;
+      if (hit && old && !locked) {
         if (op.remove) hit.l.splice(hit.at, 1);
-        else hit.l[hit.at] = { id: old.id, title: op.title || old.title, text: op.text || old.text, core: op.core };
-        changed = true;
+        else hit.l[hit.at] = { id: old.id, title: op.title || old.title, text: op.text || old.text, core: op.core ?? old.core };
+        dirty.add(hit.l);
       } else if (!op.remove && op.title) {
-        const global = op.scope === "global" && forced;
-        const list = global ? g : p;
+        const global = !locked && op.scope === "global" && forced;
+        const list = global ? globalNow : projectNow;
         // Sin petición explícita, una preferencia "global" se queda en el proyecto y marcada para que la revises.
-        const title = op.scope === "global" && !global ? `¿Global? ${op.title}` : op.title;
-        list.push({ id: nextId(global ? "g" : "m", list), title: clip(title, TITLE_MAX), text: op.text, core: op.core });
-        changed = true;
+        const flagged = !global && (locked || op.scope === "global");
+        list.push({
+          id: nextId(global ? "g" : "m", list),
+          title: cleanTitle(flagged ? `¿Global? ${op.title}` : op.title),
+          text: op.text || old?.text || "",
+          core: op.core === true,
+        });
+        dirty.add(list);
       }
     }
-    if (!changed) return;
-    await Promise.all([this.finish(gFile, g), this.finish(pFile, p)]);
+    if (dirty.has(globalNow)) await this.finish(gFile, globalNow);
+    if (dirty.has(projectNow)) await this.finish(pFile, projectNow);
   }
 
   private async finish(file: string, entries: Entry[]): Promise<void> {
@@ -205,8 +233,8 @@ export class MemoryService {
           if (typeof c.title !== "string" || !c.title.trim()) continue;
           next.push({
             id: `${prefix}${next.length + 1}`,
-            title: clip(c.title, TITLE_MAX),
-            text: clip(typeof c.text === "string" ? c.text : "", TEXT_MAX),
+            title: cleanTitle(c.title),
+            text: cleanText(typeof c.text === "string" ? c.text : ""),
             core: c.core === true,
           });
         }
@@ -217,6 +245,6 @@ export class MemoryService {
       }
     }
     // shortcut: sin compactar (falló o no hay LLM) se guarda tal cual; reintenta en el siguiente turno.
-    if (entries.length > 0 || (await this.load(file)).length > 0) await this.save(file, entries);
+    await this.save(file, entries);
   }
 }
