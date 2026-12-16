@@ -130,6 +130,14 @@ test("un modelo fijado para Claude en los ajustes manda sobre el escalón", () =
   assert.deepEqual([d.modelHint, d.model], ["haiku", "claude-opus-5-5"]);
 });
 
+test("un modelo fijado para Gemini en los ajustes manda sobre el escalón", () => {
+  const d = parseDecision('{"target":"agy","modelHint":"gemini-4-neon","reason":"ok"}', sets, {
+    ...settings,
+    agyDefaultModel: "gemini-4-carbon-high",
+  });
+  assert.deepEqual([d.target, d.modelHint, d.model], ["agy", "gemini-4-neon", "gemini-4-carbon-high"]);
+});
+
 test("el router usa los escalones que le da el catálogo", async () => {
   const provider = async (agent: "claude" | "agy") => sets[agent];
   const router = new RouterService(

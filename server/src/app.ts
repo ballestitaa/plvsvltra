@@ -1,5 +1,6 @@
+import { spawn } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
@@ -21,6 +22,22 @@ import { UsageService, type ProviderQuota } from "./usage.js";
 
 /** Mismo criterio que los ajustes: IDs de modelo sin espacios ni caracteres de shell. */
 const MODEL_ID = /^[A-Za-z0-9._:/-]{1,100}$/;
+
+/** Extensiones que no se abren desde el chat: ejecutan código al abrirse. */
+const EXECUTABLE_EXT = /\.(exe|com|bat|cmd|ps1|psm1|msi|msp|lnk|scr|vbs|vbe|wsf|wsh|reg|hta|jar|app|sh|command)$/i;
+
+/** Abre un archivo con la app por defecto del sistema, sin esperar a que termine. */
+function openWithSystem(file: string): void {
+  const [cmd, args] =
+    process.platform === "win32"
+      ? ["explorer.exe", [file]]
+      : process.platform === "darwin"
+        ? ["open", [file]]
+        : ["xdg-open", [file]];
+  const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
+  child.on("error", () => {});
+  child.unref();
+}
 
 export interface AppOptions {
   store: Store;
@@ -491,6 +508,28 @@ export function buildApp(options: AppOptions): BuiltApp {
   app.get("/api/threads/:id/git", async (request) => {
     const { cwd } = threadCwd((request.params as { id: string }).id);
     return snapshot(cwd);
+  });
+
+  // Abre un archivo del hilo con la app por defecto del sistema. Solo dentro de su carpeta de trabajo.
+  app.post("/api/threads/:id/open-file", async (request) => {
+    const { cwd } = threadCwd((request.params as { id: string }).id);
+    const body = (request.body ?? {}) as { path?: unknown };
+    if (typeof body.path !== "string" || body.path.length === 0 || body.path.length > 500) {
+      throw new HttpError(400, "Ruta no válida.");
+    }
+    const root = await realpath(cwd);
+    const target = await realpath(resolve(root, body.path)).catch(() => null);
+    if (!target) throw new HttpError(404, `No existe: ${body.path}`);
+    const rel = relative(root, target);
+    if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+      throw new HttpError(403, "El archivo está fuera de la carpeta del proyecto.");
+    }
+    if (!(await stat(target)).isFile()) throw new HttpError(400, "No es un archivo.");
+    if (EXECUTABLE_EXT.test(target)) {
+      throw new HttpError(403, "No se abren ejecutables desde el chat. Ábrelo desde el explorador de archivos.");
+    }
+    openWithSystem(target);
+    return { opened: rel };
   });
 
   app.get("/api/projects/:id/git", async (request) => {

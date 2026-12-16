@@ -107,10 +107,22 @@ function pick(
     const model = settings.claudeDefaultModel || (tier?.modelId ?? null);
     return { hint: tier?.key ?? "", model, effort: effort ?? null };
   }
+  // Un modelo fijado a mano para Gemini (agy) también manda sobre el escalón.
+  if (agent === "agy" && settings.agyDefaultModel) {
+    return { hint: tier?.key ?? "", model: settings.agyDefaultModel, effort: null };
+  }
   const variant = tier && tier.variants.length > 0
     ? pickVariant({ key: tier.key, name: tier.name, variants: tier.variants }, effort ?? settings.routerEffort)
     : null;
   return { hint: tier?.key ?? "", model: variant?.id ?? tier?.modelId ?? null, effort: variant?.effort ?? null };
+}
+
+/**
+ * Agente de respaldo efectivo. Con el clasificador Haiku, el clasificador es el propio Claude:
+ * si falla, el respaldo es Gemini (agy). El selector de respaldo solo aplica con Ollama.
+ */
+export function effectiveFallback(settings: Pick<AppSettings, "routerBackend" | "fallbackAgent">): AgentId {
+  return settings.routerBackend === "haiku" ? "agy" : settings.fallbackAgent;
 }
 
 type FetchLike = typeof fetch;
@@ -167,7 +179,7 @@ export class RouterService {
       return { ...decision, source: "router", routerMs: Date.now() - startedAt };
     } catch (err) {
       if (input.signal?.aborted) throw err;
-      const fallback = settings.fallbackAgent;
+      const fallback = effectiveFallback(settings);
       const { hint, model, effort } = pick(fallback, sets, settings);
       return {
         target: fallback,

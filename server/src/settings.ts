@@ -4,6 +4,7 @@ import { HttpError } from "./errors.js";
 
 export const CLAUDE_PERMISSION_MODES = ["acceptEdits", "plan", "default", "auto", "dontAsk"] as const;
 export const AGY_MODES = ["accept-edits", "plan", "auto"] as const;
+export const UI_LANGUAGES = ["en", "es"] as const;
 export const USER_PROFILES = ["fullstack", "frontend", "scripting", "custom"] as const;
 export const USER_PRIORITIES = ["quality", "speed"] as const;
 
@@ -26,6 +27,12 @@ export interface AppSettings {
   /** Streaming palabra a palabra en Claude (`--include-partial-messages`). */
   claudeIncludePartialMessages: boolean;
   agyMode: (typeof AGY_MODES)[number];
+  /** Modelo fijo para Gemini (agy) que manda sobre el escalón del router. Vacío = lo elige el router. */
+  agyDefaultModel: string;
+  /** Muestra el coste en USD de cada turno en el chat. Apagado por defecto. */
+  showTurnCost: boolean;
+  /** Idioma de la interfaz. Inglés por defecto. */
+  uiLanguage: (typeof UI_LANGUAGES)[number];
   /**
    * Qué pasa cuando un agente pide permiso (ejecutar un comando, etc.).
    * `ask`: aparece una tarjeta para aprobar o denegar. `auto`: se aprueba todo sin preguntar
@@ -72,6 +79,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   claudeDefaultModel: "",
   claudeIncludePartialMessages: true,
   agyMode: "accept-edits",
+  agyDefaultModel: "",
+  showTurnCost: false,
+  uiLanguage: "en",
   permissionPolicy: "ask",
   routerTiersClaude: "haiku, sonnet*, opus",
   routerTiersAgy: "gemini-4-hydrogen*, gemini-4-neon, gemini-4-carbon",
@@ -157,6 +167,9 @@ const VALIDATORS: { [K in keyof AppSettings]: Validator } = {
   claudeDefaultModel: modelId(true),
   claudeIncludePartialMessages: boolVal(),
   agyMode: oneOf(AGY_MODES),
+  agyDefaultModel: modelId(true),
+  showTurnCost: boolVal(),
+  uiLanguage: oneOf(UI_LANGUAGES),
   permissionPolicy: oneOf(["ask", "auto"] as const),
   routerTiersClaude: tierSpec(),
   routerTiersAgy: tierSpec(),
