@@ -554,7 +554,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="relative flex shrink-0 items-center gap-2">
+          <div className="relative ml-auto flex shrink-0 items-center gap-2">
             <UsagePopover
               usage={usage}
               loading={usageLoading}

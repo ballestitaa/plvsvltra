@@ -171,7 +171,12 @@ async fn security(State(st): S, req: Request, next: Next) -> Response {
         h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("content-type, x-plvsvltra-token, last-event-id"));
         return cors(res);
     }
+    let is_asset = req.uri().path().starts_with("/assets/");
     let mut res = next.run(req).await;
+    // El index.html referencia bundles con hash: revalidar siempre evita servir una web vieja desde la caché del webview.
+    if !is_api && !is_asset {
+        res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
     // La web renderiza texto de modelos: sin scripts ajenos ni conexiones fuera del propio servidor.
     if !is_api && st.opts.web_dist.is_some() {
         res.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(WEB_CSP));
