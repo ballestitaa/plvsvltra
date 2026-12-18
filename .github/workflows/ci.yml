@@ -21,3 +21,13 @@ jobs:
       - run: npm run test -w @plvsvltra/server
       - run: npm run test:web
       - run: npm run build -w @plvsvltra/web
+
+  server-rs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server-rs
+      - run: cargo test --manifest-path server-rs/Cargo.toml

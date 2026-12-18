@@ -50,7 +50,7 @@ flowchart LR
     API --> CTX[🪐 ContextBridge]
     CTX --> MEM[(.plvsvltra/<br/>SUMMARY.md · state.json)]
     API --> DB[(🗄️ db/<br/>SQLite)]
-    DESK[🖥️ Tauri] -. sidecar .-> API
+    DESK[🖥️ Tauri] -. in-process .-> API
 ```
 
 ## 🧭 Request flow
@@ -82,7 +82,7 @@ plvsvltra/
 ├── web/           React + Tailwind UI + ASCII backgrounds + i18n (en / es)
 ├── src-tauri/     Desktop shell (Rust + Tauri 2)
 ├── desktop-stub/  Boot page for packaging
-└── scripts/       Sidecar preparation for Tauri
+└── scripts/       Web preparation for Tauri
 ```
 
 ## 🚀 Getting started

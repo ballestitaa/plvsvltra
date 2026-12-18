@@ -1,28 +1,19 @@
 // En Windows release no se abre consola.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{
-    fs::{self, File},
-    net::{SocketAddr, TcpListener, TcpStream},
-    path::PathBuf,
-    process::{Child, Command, Stdio},
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::{net::TcpListener, path::PathBuf, sync::Arc, time::Duration};
 
+use plvsvltra_server::{
+    app::{self, Options},
+    db::Store,
+    turns::TurnManager,
+};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
+/// El gestor de turnos del servidor embebido: al salir se cancela el turno activo (y su proceso).
+struct Turns(Arc<TurnManager>);
 
-/// CREATE_NO_WINDOW: ningún subproceso abre una consola.
-#[cfg(windows)]
-const NO_WINDOW: u32 = 0x0800_0000;
-
-/// El servidor Node (sidecar). Se cierra al salir de la app.
-struct ServerProcess(Mutex<Option<Child>>);
-
-/// Quita el prefijo `\\?\` de las rutas de Windows: Node no lo acepta en el script principal.
+/// Quita el prefijo `\\?\` de las rutas de Windows.
 fn plain(path: PathBuf) -> PathBuf {
     let text = path.to_string_lossy();
     match text.strip_prefix(r"\\?\") {
@@ -35,43 +26,15 @@ fn plain(path: PathBuf) -> PathBuf {
 /// así `localStorage` (tema, fondo ASCII, barra lateral) se conserva. Si está ocupado se usa uno libre.
 const DESKTOP_PORT: u16 = 47831;
 
-fn pick_port() -> std::io::Result<u16> {
-    if TcpListener::bind(("127.0.0.1", DESKTOP_PORT)).is_ok() {
-        return Ok(DESKTOP_PORT);
-    }
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
+/// Reserva el puerto y devuelve el socket ya enlazado (sin ventana de carrera entre elegirlo y usarlo).
+fn bind_port() -> std::io::Result<TcpListener> {
+    TcpListener::bind(("127.0.0.1", DESKTOP_PORT)).or_else(|_| TcpListener::bind("127.0.0.1:0"))
 }
 
-/// Carpeta con `dist/index.js` del servidor empaquetado.
-fn server_dir(app: &AppHandle) -> Option<PathBuf> {
+/// Carpeta con la web compilada (`index.html`).
+fn web_dir(app: &AppHandle) -> Option<PathBuf> {
     let res = plain(app.path().resource_dir().ok()?);
-    [res.join("server"), res.join("resources").join("server")]
-        .into_iter()
-        .find(|p| p.join("dist").join("index.js").exists())
-}
-
-/// El sidecar `node` queda junto al ejecutable de la app.
-fn node_binary() -> std::io::Result<PathBuf> {
-    let dir = plain(std::env::current_exe()?)
-        .parent()
-        .map(|p| p.to_path_buf())
-        .ok_or_else(|| std::io::Error::other("sin carpeta del ejecutable"))?;
-    Ok(dir.join(if cfg!(windows) { "node.exe" } else { "node" }))
-}
-
-fn wait_until_ready(port: u16, child: &mut Child, timeout: Duration) -> Result<(), String> {
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let start = Instant::now();
-    while start.elapsed() < timeout {
-        if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("el servidor terminó antes de arrancar ({status}). Revisa server.log en la carpeta de datos."));
-        }
-        if TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok() {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    Err("el servidor no respondió a tiempo. Revisa server.log en la carpeta de datos.".into())
+    [res.join("web"), res.join("resources").join("web")].into_iter().find(|p| p.join("index.html").exists())
 }
 
 /// Token aleatorio por arranque (128 bits del RandomState de std, sembrado por el SO).
@@ -83,41 +46,36 @@ fn new_token() -> String {
         .collect()
 }
 
-fn start_server(app: &AppHandle, port: u16, token: &str) -> Result<Child, Box<dyn std::error::Error>> {
-    let dir = server_dir(app).ok_or("no se encontró el servidor empaquetado (resources/server)")?;
+/// Arranca la API en el mismo proceso. Devuelve el puerto y el gestor de turnos.
+fn start_server(app: &AppHandle, token: &str) -> Result<(u16, Arc<TurnManager>), Box<dyn std::error::Error>> {
+    let web = web_dir(app).ok_or("no se encontró la web empaquetada (resources/web)")?;
     let data_dir = plain(app.path().app_data_dir()?);
-    fs::create_dir_all(&data_dir)?;
-    let log = File::create(data_dir.join("server.log"))?;
-    let log_err = log.try_clone()?;
-
-    let mut cmd = Command::new(node_binary()?);
-    cmd.arg(dir.join("dist").join("index.js"))
-        .current_dir(&dir)
-        .env("PLVSVLTRA_PORT", port.to_string())
-        .env("PLVSVLTRA_DATA_DIR", &data_dir)
-        .env("PLVSVLTRA_WEB_DIST", dir.join("web"))
-        .env("PLVSVLTRA_API_TOKEN", token)
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(log))
-        .stderr(Stdio::from(log_err));
-    #[cfg(windows)]
-    cmd.creation_flags(NO_WINDOW);
-    Ok(cmd.spawn()?)
-}
-
-/// Cierra el servidor y todo lo que haya lanzado (claude, agy...).
-fn stop_server(app: &AppHandle) {
-    let Some(state) = app.try_state::<ServerProcess>() else { return };
-    let Some(mut child) = state.0.lock().ok().and_then(|mut g| g.take()) else { return };
-    #[cfg(windows)]
-    {
-        let _ = Command::new("taskkill")
-            .args(["/PID", &child.id().to_string(), "/T", "/F"])
-            .creation_flags(NO_WINDOW)
-            .status();
+    std::fs::create_dir_all(&data_dir)?;
+    let store = Store::open(&data_dir.join("plvsvltra.db"))?;
+    if let Ok(n) = store.recover_stale() {
+        if n > 0 {
+            eprintln!("{n} mensaje(s) quedaron en curso por un cierre previo y se marcaron como error.");
+        }
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    let listener = bind_port()?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+    let built = app::build(
+        Arc::new(store),
+        Options { port, web_port: 5173, data_dir, web_dist: Some(web), api_token: Some(token.to_string()), resolve_binary: None, kill_grace_ms: None },
+    );
+    let turns = built.turns.clone();
+    tauri::async_runtime::spawn(async move {
+        match tokio::net::TcpListener::from_std(listener) {
+            Ok(l) => {
+                if let Err(e) = axum::serve(l, built.router).await {
+                    eprintln!("el servidor se detuvo: {e}");
+                }
+            }
+            Err(e) => eprintln!("no se pudo abrir el socket: {e}"),
+        }
+    });
+    Ok((port, turns))
 }
 
 fn main() {
@@ -129,12 +87,9 @@ fn main() {
             }
         }))
         .setup(|app| {
-            let handle = app.handle().clone();
-            let port = pick_port()?;
             let token = new_token();
-            let mut child = start_server(&handle, port, &token)?;
-            wait_until_ready(port, &mut child, Duration::from_secs(30))?;
-            app.manage(ServerProcess(Mutex::new(Some(child))));
+            let (port, turns) = start_server(app.handle(), &token)?;
+            app.manage(Turns(turns));
 
             let url = format!("http://127.0.0.1:{port}/").parse()?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
@@ -154,7 +109,11 @@ fn main() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            stop_server(handle);
+            if let Some(t) = handle.try_state::<Turns>() {
+                // Cancela el turno activo y espera (con tope) a que muera su proceso.
+                let turns = t.0.clone();
+                let _ = tauri::async_runtime::block_on(tokio::time::timeout(Duration::from_secs(9), turns.shutdown()));
+            }
         }
     });
 }
