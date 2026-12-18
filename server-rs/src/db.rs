@@ -363,6 +363,79 @@ impl Store {
         )
     }
 
+    pub fn touch_thread(&self, id: &str) -> Res<()> {
+        self.c().execute("UPDATE threads SET updated_at = ? WHERE id = ?", params![now_ms(), id])?;
+        Ok(())
+    }
+
+    pub fn insert_user_message(&self, thread_id: &str, content: &str) -> Res<MessageRow> {
+        let now = now_ms();
+        let row = MessageRow {
+            id: new_id(), thread_id: thread_id.into(), role: "user".into(), content: content.into(), agent: None, model: None,
+            route_source: None, route_reason: None, status: "done".into(), error: None, created_at: now, finished_at: Some(now),
+        };
+        self.insert_message(&row)?;
+        Ok(row)
+    }
+
+    pub fn insert_assistant_placeholder(&self, thread_id: &str) -> Res<MessageRow> {
+        let row = MessageRow {
+            id: new_id(), thread_id: thread_id.into(), role: "assistant".into(), content: String::new(), agent: None, model: None,
+            route_source: None, route_reason: None, status: "running".into(), error: None, created_at: now_ms(), finished_at: None,
+        };
+        self.insert_message(&row)?;
+        Ok(row)
+    }
+
+    fn insert_message(&self, r: &MessageRow) -> Res<()> {
+        self.c().execute(
+            "INSERT INTO messages (id, thread_id, role, content, agent, model, route_source, route_reason, status, error, created_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![r.id, r.thread_id, r.role, r.content, r.agent, r.model, r.route_source, r.route_reason, r.status, r.error, r.created_at, r.finished_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_message_route(&self, id: &str, agent: &str, model: Option<&str>, source: &str, reason: &str) -> Res<()> {
+        self.c().execute("UPDATE messages SET agent = ?, model = ?, route_source = ?, route_reason = ? WHERE id = ?", params![agent, model, source, reason, id])?;
+        Ok(())
+    }
+
+    pub fn finish_message(&self, id: &str, status: &str, content: &str, error: Option<&str>) -> Res<()> {
+        self.c().execute("UPDATE messages SET status = ?, content = ?, error = ?, finished_at = ? WHERE id = ?", params![status, content, error, now_ms(), id])?;
+        Ok(())
+    }
+
+    /// Últimos `limit` mensajes completados del hilo (sin los ids excluidos), en orden cronológico.
+    pub fn recent_turns(&self, thread_id: &str, limit: usize, exclude: &[&str]) -> Res<Vec<crate::bridge::ChatTurn>> {
+        let c = self.c();
+        let mut st = c.prepare(
+            "SELECT id, role, agent, content FROM messages WHERE thread_id = ? AND role IN ('user','assistant') AND status = 'done' AND content <> '' ORDER BY created_at DESC, rowid DESC LIMIT ?",
+        )?;
+        let rows = st
+            .query_map(params![thread_id, (limit + exclude.len()) as i64], |r| Ok((r.get::<_, String>(0)?, crate::bridge::ChatTurn { role: r.get(1)?, agent: r.get(2)?, content: r.get(3)? })))?
+            .collect::<Res<Vec<_>>>()?;
+        let mut out: Vec<_> = rows.into_iter().filter(|(id, _)| !exclude.contains(&id.as_str())).map(|(_, t)| t).take(limit).collect();
+        out.reverse();
+        Ok(out)
+    }
+
+    pub fn insert_run(&self, message_id: &str, thread_id: &str, agent: &str, model: Option<&str>, router_ms: Option<i64>) -> Res<String> {
+        let id = new_id();
+        self.c().execute(
+            "INSERT INTO runs (id, message_id, thread_id, agent, model, router_ms, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params![id, message_id, thread_id, agent, model, router_ms, now_ms()],
+        )?;
+        Ok(id)
+    }
+
+    pub fn finish_run(&self, id: &str, r: &crate::runner::RunResult) -> Res<()> {
+        self.c().execute(
+            "UPDATE runs SET first_byte_ms = ?, total_ms = ?, exit_code = ?, signal = ?, stdout_bytes = ?, stderr_bytes = ?, input_tokens = ?, output_tokens = ?, total_tokens = ?, cost_usd = ?, finished_at = ? WHERE id = ?",
+            params![r.first_byte_ms, r.total_ms, r.exit_code, r.signal, r.stdout_bytes, r.stderr_bytes, r.input_tokens, r.output_tokens, r.total_tokens, r.cost_usd, now_ms(), id],
+        )?;
+        Ok(())
+    }
+
     // ---- métricas ----
     pub fn metrics(&self) -> Res<Vec<MetricsRow>> {
         let c = self.c();

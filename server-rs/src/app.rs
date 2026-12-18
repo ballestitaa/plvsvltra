@@ -4,7 +4,7 @@ use axum::{
     extract::{Path as UrlPath, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{sse::{Event, KeepAlive, Sse}, IntoResponse, Response},
     routing::{any, delete, get, patch, post, put},
     Json, Router,
 };
@@ -20,9 +20,16 @@ use tower_http::services::{ServeDir, ServeFile};
 
 use crate::{
     bridge,
+    catalog::Catalog,
     db::{new_id, NewThread, Store},
     errors::{ApiError, ApiResult},
-    git, health, settings,
+    git, health,
+    memory::MemoryService,
+    permissions::Decision,
+    proc::{resolve_on_path, ResolveBinary},
+    router::{Classifier, Router as AgentRouter},
+    settings,
+    turns::TurnManager,
 };
 
 const WEB_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
@@ -38,9 +45,21 @@ pub struct Options {
     pub web_dist: Option<PathBuf>,
     /// Si se indica, toda petición a `/api/*` debe llevar este token.
     pub api_token: Option<String>,
+    /// Resuelve `claude`/`agy`/`ollama` en el PATH; las pruebas lo sustituyen por binarios falsos.
+    pub resolve_binary: Option<ResolveBinary>,
+    /// Espera antes de escalar un cierre forzoso (por defecto 2500 ms).
+    pub kill_grace_ms: Option<u64>,
+}
+
+/// El router HTTP y el gestor de turnos (para cerrarlo ordenadamente al salir).
+pub struct App {
+    pub router: Router,
+    pub turns: Arc<TurnManager>,
 }
 
 pub struct AppState {
+    turns: Arc<TurnManager>,
+    catalog: Arc<Catalog>,
     store: Arc<Store>,
     opts: Options,
     hosts: HashSet<String>,
@@ -51,14 +70,21 @@ pub struct AppState {
 
 type S = State<Arc<AppState>>;
 
-pub fn build(store: Arc<Store>, opts: Options) -> Router {
+pub fn build(store: Arc<Store>, opts: Options) -> App {
     let hosts: HashSet<String> = [opts.port, opts.web_port]
         .iter()
         .flat_map(|p| [format!("127.0.0.1:{p}"), format!("localhost:{p}")])
         .collect();
     let origins = hosts.iter().map(|h| format!("http://{h}")).collect();
     let web_dist = opts.web_dist.clone();
-    let state = Arc::new(AppState { store, opts, hosts, origins, health: Mutex::new(None), openable: Regex::new(OPENABLE_EXT).unwrap() });
+    let resolve: ResolveBinary = opts.resolve_binary.clone().unwrap_or_else(|| Arc::new(|n: &str| resolve_on_path(n).map(|p| p.to_string_lossy().to_string())));
+    let catalog = Catalog::new(resolve.clone());
+    let classifier = Classifier::new(resolve.clone());
+    let router = Arc::new(AgentRouter { catalog: catalog.clone(), classifier: classifier.clone() });
+    let memory = MemoryService::new(opts.data_dir.clone(), Some(classifier));
+    let grace = std::time::Duration::from_millis(opts.kill_grace_ms.unwrap_or(2500));
+    let turns = TurnManager::new(store.clone(), router, memory, resolve, grace);
+    let state = Arc::new(AppState { turns: turns.clone(), catalog, store, opts, hosts, origins, health: Mutex::new(None), openable: Regex::new(OPENABLE_EXT).unwrap() });
 
     let api = Router::new()
         .route("/health", get(get_health))
@@ -75,15 +101,21 @@ pub fn build(store: Arc<Store>, opts: Options) -> Router {
         .route("/threads/{id}/git", get(thread_git))
         .route("/projects/{id}/git", get(project_git))
         .route("/threads/{id}/open-file", post(open_file))
-        // Fase 1: todavía no hay turnos en curso.
-        .route("/turns/active", get(|| async { Json(Value::Null) }))
-        .route("/{*rest}", any(not_ported));
+        .route("/claude/models", get(|st: S, q: Query<HashMap<String, String>>| agent_models(st, "claude", q)))
+        .route("/agy/models", get(|st: S, q: Query<HashMap<String, String>>| agent_models(st, "agy", q)))
+        .route("/threads/{id}/turns", post(start_turn))
+        .route("/turns/active", get(active_turn))
+        .route("/turns/{id}/cancel", post(cancel_turn))
+        .route("/turns/{id}/permissions/{permission_id}", post(respond_permission))
+        .route("/turns/{id}/events", get(turn_events))
+        .fallback(any(not_ported));
 
     let mut app = Router::new().nest("/api", api);
     if let Some(root) = web_dist {
         app = app.fallback_service(ServeDir::new(&root).fallback(ServeFile::new(root.join("index.html"))));
     }
-    app.layer(middleware::from_fn_with_state(state.clone(), security)).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)).with_state(state)
+    let router = app.layer(middleware::from_fn_with_state(state.clone(), security)).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)).with_state(state);
+    App { router, turns }
 }
 
 async fn not_ported(req: Request) -> ApiError {
@@ -242,6 +274,9 @@ async fn add_project(State(st): S, body: Bytes) -> ApiResult<Response> {
 
 async fn delete_project(State(st): S, UrlPath(id): UrlPath<String>) -> ApiResult<StatusCode> {
     let project = require_project(&st, &id)?;
+    if st.turns.active().is_some() {
+        return Err(ApiError::new(409, "Hay una ejecución en curso."));
+    }
     st.store.delete_project(&project.id).map_err(db_err)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -319,6 +354,9 @@ async fn patch_thread(State(st): S, UrlPath(id): UrlPath<String>, body: Bytes) -
 /// sin confirmar hace falta además ?force=1: así nunca se pierde trabajo sin avisar.
 async fn delete_thread(State(st): S, UrlPath(id): UrlPath<String>, Query(q): Query<HashMap<String, String>>) -> ApiResult<Json<Value>> {
     let thread = require_thread(&st, &id)?;
+    if st.turns.active().is_some_and(|(_, t)| t == thread.id) {
+        return Err(ApiError::new(409, "El hilo tiene una ejecución en curso."));
+    }
     let mut kept: Option<String> = None;
     if let (true, Some(wt)) = (thread.isolation == "worktree", thread.worktree_path.clone()) {
         if q.get("removeWorktree").is_some_and(|v| v == "1") {
@@ -441,4 +479,113 @@ async fn open_file(State(st): S, UrlPath(id): UrlPath<String>, body: Bytes) -> A
     let reveal = !st.openable.is_match(&target.to_string_lossy());
     open_with_system(&target, reveal);
     Ok(Json(json!({"opened": rel.to_string_lossy(), "revealed": reveal})))
+}
+
+// ---- catálogo de modelos de cada CLI ----
+async fn agent_models(State(st): S, agent: &str, Query(q): Query<HashMap<String, String>>) -> ApiResult<Json<Value>> {
+    let agent = agent.to_string();
+    let refresh = q.get("refresh").is_some_and(|v| v == "1");
+    if agent == "agy" && (st.turns.resolve)("agy").is_none() {
+        return Err(ApiError::new(404, "`agy` no está en el PATH."));
+    }
+    let catalog = st.catalog.clone();
+    let a = agent.clone();
+    let families = blocking(move || catalog.families(&a, refresh)).await?.map_err(|e| ApiError::with(502, "{e}", &[("e", json!(e))]))?;
+    let models: Vec<Value> = families.iter().flat_map(|f| f.variants.iter().map(|v| json!({"id": v.id, "name": v.name}))).collect();
+    Ok(Json(json!({"families": families, "models": models})))
+}
+
+// ---- turnos: iniciar, transmitir por SSE, cancelar ----
+async fn start_turn(State(st): S, UrlPath(id): UrlPath<String>, body: Bytes) -> ApiResult<Response> {
+    let thread = require_thread(&st, &id)?;
+    let b = body_obj(&body)?;
+    let Some(prompt) = b.get("prompt").and_then(Value::as_str) else { return Err(ApiError::new(400, "Falta el prompt.")) };
+    let mode = match b.get("mode") {
+        None => None,
+        Some(v) => Some(v.as_str().filter(|m| MODES.contains(m)).ok_or_else(|| ApiError::new(400, "Modo no válido."))?),
+    };
+    let model = match b.get("model") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_str().filter(|m| settings::is_model_id(m)).ok_or_else(|| ApiError::new(400, "Identificador de modelo no válido."))?),
+    };
+    let started = st.turns.start(&thread.id, prompt, mode, model)?;
+    Ok((StatusCode::ACCEPTED, Json(started)).into_response())
+}
+
+async fn active_turn(State(st): S) -> Json<Value> {
+    Json(st.turns.active().map(|(turn_id, thread_id)| json!({"turnId": turn_id, "threadId": thread_id})).unwrap_or(Value::Null))
+}
+
+async fn cancel_turn(State(st): S, UrlPath(id): UrlPath<String>) -> ApiResult<Json<Value>> {
+    if !st.turns.cancel(&id) {
+        return Err(ApiError::new(404, "No hay un turno activo con ese id."));
+    }
+    Ok(Json(json!({"cancelled": true})))
+}
+
+/// Respuesta del usuario a una tarjeta de permiso: allow | deny.
+async fn respond_permission(State(st): S, UrlPath((id, permission_id)): UrlPath<(String, String)>, body: Bytes) -> ApiResult<Json<Value>> {
+    let b = body_obj(&body)?;
+    let decision = match b.get("decision").and_then(Value::as_str) {
+        Some("allow") => Decision::Allow,
+        Some("deny") => Decision::Deny,
+        _ => return Err(ApiError::new(400, "decision debe ser \"allow\" o \"deny\".")),
+    };
+    if !st.turns.respond_permission(&id, &permission_id, decision) {
+        return Err(ApiError::new(404, "Esa petición de permiso ya no está pendiente."));
+    }
+    Ok(Json(json!({"decision": b["decision"]})))
+}
+
+struct SseState {
+    turn: Arc<crate::turns::Turn>,
+    queue: std::collections::VecDeque<crate::turns::Seq>,
+    rx: Option<tokio::sync::broadcast::Receiver<crate::turns::Seq>>,
+    last: u64,
+    retry_sent: bool,
+    ended: bool,
+}
+
+async fn turn_events(State(st): S, UrlPath(id): UrlPath<String>, Query(q): Query<HashMap<String, String>>, headers: HeaderMap) -> ApiResult<Response> {
+    if !st.turns.has(&id) {
+        return Err(ApiError::new(404, "Turno no encontrado o caducado."));
+    }
+    let after = q
+        .get("lastEventId")
+        .map(String::as_str)
+        .or_else(|| headers.get("last-event-id").and_then(|v| v.to_str().ok()))
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    let Some(sub) = st.turns.subscribe(&id, after) else { return Err(ApiError::new(404, "Turno no encontrado o caducado.")) };
+    let init = SseState { turn: sub.turn, queue: sub.replay.into(), rx: sub.rx, last: after, retry_sent: false, ended: false };
+    let stream = futures_util::stream::unfold(init, |mut s| async move {
+        if !s.retry_sent {
+            s.retry_sent = true;
+            return Some((Ok::<Event, std::convert::Infallible>(Event::default().retry(Duration::from_secs(2))), s));
+        }
+        loop {
+            if s.ended {
+                return None;
+            }
+            if let Some((id, ev)) = s.queue.pop_front() {
+                s.last = id;
+                let kind = ev["type"].as_str().unwrap_or("").to_string();
+                if kind == "done" {
+                    s.ended = true;
+                }
+                return Some((Ok(Event::default().id(id.to_string()).event(kind).data(ev.to_string())), s));
+            }
+            let Some(rx) = s.rx.as_mut() else { return None };
+            match rx.recv().await {
+                Ok((id, ev)) => {
+                    if id > s.last {
+                        s.queue.push_back((id, ev));
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => s.queue = s.turn.events_after(s.last).into(),
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => s.ended = true,
+            }
+        }
+    });
+    Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("ping")).into_response())
 }

@@ -195,9 +195,128 @@ pub fn merge_summary(existing: &str, auto: &str, project_name: &str) -> String {
     format!("{}\n\n{block}\n", existing.trim_end())
 }
 
+const SUMMARY_PROMPT_MAX: usize = 6000;
+const TURN_MAX: usize = 3000;
+const RESULT_MAX: usize = 600;
+const MAX_FILES: usize = 60;
+
+pub struct ChatTurn {
+    pub role: String,
+    pub agent: Option<String>,
+    pub content: String,
+}
+
+/// Extrae líneas "Decisión: ..." de la respuesta del agente.
+pub fn extract_decisions(answer: &str) -> Vec<String> {
+    let re = regex::Regex::new(r"(?i)^\s*(?:[-*]\s*)?(?:\*\*)?decisi[oó]n(?: t[eé]cnica)?(?:\*\*)?\s*:\s*(.+)$").unwrap();
+    answer
+        .lines()
+        .filter_map(|l| re.captures(l).map(|m| m[1].replace("**", "").trim().to_string()))
+        .filter(|t| !t.is_empty())
+        .map(|t| clip(&t, 300))
+        .collect()
+}
+
+/// Arma el prompt que recibe el agente: memoria global + SUMMARY.md + últimos turnos + petición actual.
+/// Es la única vía por la que `claude` y `agy` comparten memoria.
+pub fn build_prompt(summary: &str, user_memory: &str, memory: &str, turns: &[ChatTurn], prompt: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if !user_memory.trim().is_empty() {
+        parts.extend(["[Memoria global del usuario (instrucciones permanentes)]".into(), clip(user_memory, 3000), String::new()]);
+    }
+    if !memory.trim().is_empty() {
+        parts.extend([memory.trim().to_string(), String::new()]);
+    }
+    if !summary.trim().is_empty() {
+        parts.extend(["[Contexto compartido del proyecto (SUMMARY.md, mantenido por PlvsVltra)]".into(), clip(summary, SUMMARY_PROMPT_MAX), String::new()]);
+    }
+    if !turns.is_empty() {
+        parts.push("[Últimos turnos de la conversación]".into());
+        for t in turns {
+            let who = if t.role == "user" { "Usuario".to_string() } else { format!("Asistente ({})", t.agent.as_deref().unwrap_or("agente")) };
+            parts.push(format!("{who}: {}", clip(&t.content, TURN_MAX)));
+        }
+        parts.push(String::new());
+    }
+    if !parts.is_empty() {
+        parts.extend([
+            "[Nota]".into(),
+            "Eres uno de varios agentes que se turnan en este proyecto y comparten solo el contexto de arriba. Si tomas una decisión técnica clave, anótala en una línea que empiece por \"Decisión:\".".into(),
+            String::new(),
+            "[Petición actual]".into(),
+        ]);
+    }
+    parts.push(prompt.to_string());
+    parts.join("\n")
+}
+
+pub struct AfterTurnInput<'a> {
+    pub project_path: &'a Path,
+    pub project_name: &'a str,
+    /// Directorio donde corrió el agente (proyecto o worktree).
+    pub cwd: &'a Path,
+    pub thread_id: &'a str,
+    pub agent: &'a str,
+    pub model: Option<&'a str>,
+    pub status: &'a str,
+    pub prompt: &'a str,
+    pub answer: &'a str,
+    pub duration_ms: i64,
+}
+
+/// Actualiza state.json y SUMMARY.md con el git diff real y un resumen breve del resultado.
+pub fn after_turn(i: &AfterTurnInput) -> io::Result<()> {
+    ensure(i.project_path, i.project_name)?;
+    let mut state = read_state(i.project_path);
+    let git = git::snapshot(i.cwd);
+    let summary = read_summary(i.project_path);
+
+    if !state.goal_pinned {
+        state.goal = clip(i.prompt, GOAL_MAX);
+    }
+    state.last_run = Some(serde_json::json!({
+        "agent": i.agent, "model": i.model, "status": i.status, "threadId": i.thread_id, "durationMs": i.duration_ms, "at": now_ms()
+    }));
+    state.modified_files = git
+        .files
+        .iter()
+        .take(MAX_FILES)
+        .map(|f| format!("{} {}", if f.status.trim().is_empty() { "?" } else { f.status.trim() }, f.path))
+        .collect();
+    state.diff_stat = git.diff_stat.clone();
+    if i.status == "done" {
+        for d in extract_decisions(i.answer) {
+            if !state.decisions.contains(&d) {
+                state.decisions.push(d);
+            }
+        }
+        let skip = state.decisions.len().saturating_sub(MAX_DECISIONS);
+        state.decisions.drain(..skip);
+    }
+    state.updated_at = now_ms();
+
+    let result_text = if i.status == "done" {
+        let first = regex::Regex::new(r"\n\s*\n").unwrap().split(i.answer.trim()).next().unwrap_or("").to_string();
+        clip(&first, RESULT_MAX)
+    } else {
+        format!("El turno terminó con estado \"{}\".", i.status)
+    };
+    let auto = render_auto(i.project_name, &state, &git, &result_text);
+    atomic_write(&dir(i.project_path).join("state.json"), &pretty(&state))?;
+    atomic_write(&dir(i.project_path).join("SUMMARY.md"), &merge_summary(&summary, &auto, i.project_name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decisions_and_prompt() {
+        assert_eq!(extract_decisions("x\n- **Decisión técnica:** usar axum\nDecision: otra"), vec!["usar axum".to_string(), "otra".to_string()]);
+        let p = build_prompt("resumen", "", "", &[ChatTurn { role: "user".into(), agent: None, content: "hola".into() }], "haz algo");
+        assert!(p.contains("Usuario: hola") && p.ends_with("[Petición actual]\nhaz algo"));
+        assert_eq!(build_prompt("", "", "", &[], "solo"), "solo");
+    }
 
     #[test]
     fn iso_matches_js() {

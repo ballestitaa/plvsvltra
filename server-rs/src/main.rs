@@ -22,9 +22,18 @@ async fn main() {
         data_dir,
         web_dist: env::var("PLVSVLTRA_WEB_DIST").ok().filter(|s| !s.is_empty()).map(PathBuf::from),
         api_token: env::var("PLVSVLTRA_API_TOKEN").ok().filter(|s| !s.is_empty()),
+        resolve_binary: None,
+        kill_grace_ms: None,
     };
-    let router = app::build(Arc::new(store), opts);
+    let built = app::build(Arc::new(store), opts);
+    let turns = built.turns.clone();
+    // Ctrl+C: cancela el turno activo y espera a que el proceso termine antes de salir.
+    tokio::spawn(async move {
+        let _ = tokio::signal::ctrl_c().await;
+        turns.shutdown().await;
+        std::process::exit(0);
+    });
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("puerto ocupado");
     println!("PlvsVltra API en http://127.0.0.1:{port}");
-    axum::serve(listener, router).await.expect("servidor");
+    axum::serve(listener, built.router).await.expect("servidor");
 }

@@ -11,6 +11,9 @@ use std::{
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
+/// Resuelve el binario de un agente en el PATH (inyectable en pruebas).
+pub type ResolveBinary = std::sync::Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
 #[derive(Debug, Default, Clone)]
 pub struct Capture {
     pub exit_code: Option<i32>,
