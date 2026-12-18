@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<style>
+:root{--bg:#09090b;--panel:#0f0f12;--line:#26262b;--fg:#f4f4f5;--mut:#a1a1aa;--claude:#d97757;--gem:#4ea0ff}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none}
+html,body{height:100%;background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:hidden}
+.win{height:100%;display:flex;border:1px solid var(--line)}
+.side{width:250px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-right:1px solid var(--line);
+ background:radial-gradient(circle,#2a2a30 1px,transparent 1.4px) 0 0/8px 8px,var(--bg);
+ -webkit-mask-image:none}
+.side::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 25%,var(--bg) 85%);pointer-events:none}
+.side>*{position:relative;z-index:1}
+.logo{width:96px;height:96px;border-radius:22px;box-shadow:0 0 0 1px var(--line),0 12px 40px #000a}
+.side h1{font-size:22px;font-weight:700;letter-spacing:.2px;margin-top:14px}
+.side p{color:var(--mut);font-size:12px}
+.dots{display:flex;gap:6px;margin-top:6px}.dots i{width:7px;height:7px;border-radius:50%}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.bar{height:38px;display:flex;justify-content:flex-end}
+.bar button{width:46px;height:38px;border:0;background:none;color:var(--mut);font-size:15px;cursor:pointer}
+.bar button:hover{background:#ffffff14;color:var(--fg)}.bar .x:hover{background:#e5484d;color:#fff}
+.body{flex:1;padding:0 36px 30px;display:flex;flex-direction:column}
+.view{display:none;flex:1;flex-direction:column}
+[data-v=welcome] .v-welcome,[data-v=busy] .v-busy,[data-v=done] .v-done,[data-v=fail] .v-fail{display:flex}
+h2{font-size:24px;font-weight:700;margin-bottom:8px}
+.lead{color:var(--mut);margin-bottom:22px}
+label.k{font-size:12px;color:var(--mut);margin-bottom:6px;display:block}
+.row{display:flex;gap:8px}
+input[type=text]{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);padding:9px 12px;font:inherit;user-select:text;-webkit-user-select:text}
+input[type=text]:focus{outline:0;border-color:var(--gem)}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer;transition:.15s}
+.btn:hover{border-color:#52525b;background:#17171b}
+.btn.p{background:var(--fg);color:#09090b;border-color:var(--fg);font-weight:600}
+.btn.p:hover{background:#fff;box-shadow:0 0 24px #ffffff30}
+.chk{display:flex;align-items:center;gap:9px;margin-top:16px;color:var(--mut);cursor:pointer}
+.chk input{accent-color:var(--gem);width:16px;height:16px}
+.sp{flex:1}.foot{display:flex;justify-content:space-between;align-items:center}
+.foot small{color:#71717a}
+.track{height:6px;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:14px 0 10px}
+.fill{height:100%;width:0;background:linear-gradient(90deg,var(--claude),var(--gem));transition:width .2s}
+.st{color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ok{width:54px;height:54px;border-radius:50%;border:2px solid var(--gem);display:grid;place-items:center;font-size:26px;color:var(--gem);margin-bottom:18px}
+.err{border-color:#e5484d;color:#e5484d}
+#errmsg{color:#fca5a5;font-size:12px;user-select:text;-webkit-user-select:text;word-break:break-word}
+</style></head>
+<body><script>/*INIT*/</script><div class="win" id="w" data-v="welcome">
+<div class="side">
+ <img class="logo" id="logo" alt="">
+ <h1>PlvsVltra</h1><p>Claude + Gemini · memoria compartida</p>
+ <div class="dots"><i style="background:var(--claude)"></i><i style="background:var(--gem)"></i></div>
+ <p style="position:absolute;bottom:14px;z-index:1;font-size:11px;color:#71717a">por ballestitaa</p>
+</div>
+<div class="main">
+ <div class="bar" id="bar"><button onclick="send('min')">&#8211;</button><button class="x" onclick="send('close')">&#10005;</button></div>
+ <div class="body">
+  <div class="view v-welcome">
+   <h2 id="t1"></h2><p class="lead" id="t2"></p>
+   <div id="opts">
+    <label class="k">Carpeta de instalación</label>
+    <div class="row"><input type="text" id="dir" spellcheck="false"><button class="btn" onclick="send('browse')">Examinar…</button></div>
+    <label class="chk"><input type="checkbox" id="desk" checked> Crear acceso directo en el escritorio</label>
+   </div>
+   <div class="sp"></div>
+   <div class="foot"><small id="ver"></small><div class="row"><button class="btn" onclick="send('close')">Cancelar</button><button class="btn p" id="go" onclick="start()"></button></div></div>
+  </div>
+  <div class="view v-busy">
+   <h2 id="bt"></h2><p class="lead">Un momento…</p>
+   <div class="track"><div class="fill" id="fill"></div></div><div class="st" id="st"></div><div class="sp"></div>
+  </div>
+  <div class="view v-done">
+   <div class="ok">&#10003;</div><h2 id="dt"></h2><p class="lead" id="dm"></p><div class="sp"></div>
+   <div class="foot"><span></span><div class="row"><button class="btn" onclick="send('close')">Cerrar</button><button class="btn p" id="launch" onclick="send('launch')">Abrir PlvsVltra</button></div></div>
+  </div>
+  <div class="view v-fail">
+   <div class="ok err">!</div><h2>Algo ha fallado</h2><p id="errmsg"></p><div class="sp"></div>
+   <div class="foot"><span></span><div class="row"><button class="btn" onclick="send('close')">Cerrar</button><button class="btn p" onclick="setV('welcome')">Reintentar</button></div></div>
+  </div>
+ </div>
+</div></div>
+<script>
+const I=window.__INIT, un=I.mode==='uninstall', $=id=>document.getElementById(id);
+const send=m=>window.ipc.postMessage(m), setV=v=>$('w').dataset.v=v;
+$('logo').src='data:image/png;base64,'+I.logo; $('dir').value=I.dir; $('ver').textContent='v'+I.ver;
+$('bar').addEventListener('mousedown',e=>{if(e.target===$('bar')&&e.button===0)send('drag')});
+if(un){$('t1').textContent='Desinstalar PlvsVltra';$('t2').textContent='Se borrará la aplicación y sus accesos directos. Tus proyectos y datos no se tocan.';
+ $('opts').style.display='none';$('go').textContent='Desinstalar';$('bt').textContent='Desinstalando';$('launch').style.display='none'}
+else{$('t1').textContent='Instalar PlvsVltra';$('t2').textContent='Orquesta Claude Code y Google Antigravity con un router inteligente y la misma memoria compartida. Todo se ejecuta en tu equipo.';
+ $('go').textContent='Instalar';$('bt').textContent='Instalando'}
+function start(){setV('busy');send('go|'+$('dir').value+'|'+($('desk').checked?1:0))}
+function progress(p,t){$('fill').style.width=p+'%';$('st').textContent=t}
+function done(){$('dt').textContent=un?'PlvsVltra se ha desinstalado':'Todo listo';$('dm').textContent=un?'Gracias por probarlo.':'PlvsVltra está instalado. Búscalo en el menú Inicio.';setV('done')}
+function fail(m){$('errmsg').textContent=m;setV('fail')}
+function setDir(d){$('dir').value=d}
+</script></body></html>

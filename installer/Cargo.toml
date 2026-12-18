@@ -1,0 +1,26 @@
+[package]
+name = "plvsvltra-setup"
+version = "0.1.0"
+edition = "2021"
+authors = ["ballestitaa"]
+description = "Instalador de PlvsVltra"
+build = "build.rs"
+
+[dependencies]
+wry = "0.58"
+tao = "0.38"
+flate2 = "1"
+
+[build-dependencies]
+flate2 = "1"
+winresource = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# Crate independiente (no es miembro de ningun workspace).
+[workspace]

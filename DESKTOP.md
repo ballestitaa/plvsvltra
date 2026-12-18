@@ -15,7 +15,7 @@ Las reglas de seguridad no cambian: el servidor solo escucha en `127.0.0.1`, sol
 
 ```powershell
 npm run desktop:exe     # compila todo y genera el .exe sin instalador
-npm run desktop:build   # igual, pero con instalador NSIS
+npm run desktop:setup   # igual, y además el instalador propio (installer/)
 npm run desktop:prepare # solo prepara el servidor y node.exe para empaquetar
 ```
 
@@ -24,7 +24,7 @@ npm run desktop:prepare # solo prepara el servidor y node.exe para empaquetar
 ## Dónde queda cada cosa
 
 - Ejecutable sin instalar: `src-tauri/target/release/plvsvltra.exe` (necesita `node.exe` y la carpeta `server` que quedan a su lado en esa misma carpeta).
-- Instalador: `src-tauri/target/release/bundle/nsis/PlvsVltra_0.1.0_x64-setup.exe` (unos 30 MB).
+- Instalador: `installer/target/release/plvsvltra-setup.exe` (ventana propia con la UI de la app, sin NSIS; también hace de desinstalador al copiarse como `uninstall.exe`).
 - Datos de la app instalada (base de datos, `server.log`): `%APPDATA%\dev.plvsvltra.desktop`. Es una base nueva, independiente de `data/` del modo desarrollo.
 
 ## Requisitos

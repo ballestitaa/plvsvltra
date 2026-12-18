@@ -20,7 +20,7 @@
     "test:db": "npm run test -w @plvsvltra/db",
     "test:web": "npm run test -w @plvsvltra/web",
     "desktop:prepare": "node scripts/prepare-desktop.mjs",
-    "desktop:build": "node scripts/prepare-desktop.mjs && tauri build",
+    "desktop:setup": "node scripts/prepare-desktop.mjs && tauri build --no-bundle && cargo build --release --manifest-path installer/Cargo.toml",
     "desktop:exe": "node scripts/prepare-desktop.mjs && tauri build --no-bundle",
     "tauri": "tauri"
   },
