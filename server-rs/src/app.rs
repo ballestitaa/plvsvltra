@@ -30,6 +30,7 @@ use crate::{
     router::{Classifier, Router as AgentRouter},
     settings,
     turns::TurnManager,
+    usage::UsageService,
 };
 
 const WEB_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
@@ -58,6 +59,7 @@ pub struct App {
 }
 
 pub struct AppState {
+    usage: Arc<UsageService>,
     turns: Arc<TurnManager>,
     catalog: Arc<Catalog>,
     store: Arc<Store>,
@@ -84,7 +86,8 @@ pub fn build(store: Arc<Store>, opts: Options) -> App {
     let memory = MemoryService::new(opts.data_dir.clone(), Some(classifier));
     let grace = std::time::Duration::from_millis(opts.kill_grace_ms.unwrap_or(2500));
     let turns = TurnManager::new(store.clone(), router, memory, resolve, grace);
-    let state = Arc::new(AppState { turns: turns.clone(), catalog, store, opts, hosts, origins, health: Mutex::new(None), openable: Regex::new(OPENABLE_EXT).unwrap() });
+    let usage = UsageService::new(store.clone(), turns.resolve.clone());
+    let state = Arc::new(AppState { usage, turns: turns.clone(), catalog, store, opts, hosts, origins, health: Mutex::new(None), openable: Regex::new(OPENABLE_EXT).unwrap() });
 
     let api = Router::new()
         .route("/health", get(get_health))
@@ -103,6 +106,10 @@ pub fn build(store: Arc<Store>, opts: Options) -> App {
         .route("/threads/{id}/open-file", post(open_file))
         .route("/claude/models", get(|st: S, q: Query<HashMap<String, String>>| agent_models(st, "claude", q)))
         .route("/agy/models", get(|st: S, q: Query<HashMap<String, String>>| agent_models(st, "agy", q)))
+        .route("/usage", get(|State(st): S| async move { Json(st.usage.get_cached()) }))
+        .route("/usage/refresh", post(|State(st): S| async move { Json(st.usage.refresh().await) }))
+        .route("/system/install-ollama", post(setup_ollama))
+        .route("/system/setup-ollama", post(setup_ollama))
         .route("/threads/{id}/turns", post(start_turn))
         .route("/turns/active", get(active_turn))
         .route("/turns/{id}/cancel", post(cancel_turn))
@@ -588,4 +595,33 @@ async fn turn_events(State(st): S, UrlPath(id): UrlPath<String>, Query(q): Query
         }
     });
     Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("ping")).into_response())
+}
+
+// ---- instalador de Ollama + modelo ligero (SSE sin ids: se cancela al cerrar la conexión) ----
+async fn setup_ollama(State(st): S, body: Bytes) -> ApiResult<Response> {
+    let b = body_obj(&body)?;
+    let model = b.get("model").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).unwrap_or("qwen3:4b").to_string();
+    settings::validate_patch(&json!({"ollamaModel": model}))?;
+    let current = st.store.get_settings().map_err(db_err)?;
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let s2 = st.clone();
+    tokio::spawn(async move {
+        crate::ollama_setup::run_ollama_setup(model, current, tx, |m| {
+            let saved = s2.store.save_settings(&Map::from_iter([("ollamaModel".to_string(), json!(m))])).map(Value::Object).unwrap_or(Value::Null);
+            *s2.health.lock().unwrap() = None;
+            saved
+        })
+        .await
+    });
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        let ev = rx.recv().await?;
+        let kind = ev["type"].as_str().unwrap_or("").to_string();
+        Some((Ok::<Event, std::convert::Infallible>(Event::default().event(kind).data(ev.to_string())), rx))
+    });
+    let mut res = Sse::new(stream).into_response();
+    let h = res.headers_mut();
+    h.insert("content-type", "text/event-stream; charset=utf-8".parse().unwrap());
+    h.insert("cache-control", "no-cache, no-transform".parse().unwrap());
+    h.insert("x-accel-buffering", "no".parse().unwrap());
+    Ok(res)
 }

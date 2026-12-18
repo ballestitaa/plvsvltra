@@ -1,7 +1,7 @@
 //! SQLite: migraciones (idénticas a db/src/schema.ts, mismo `user_version`) y consultas parametrizadas.
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::{path::Path, sync::Mutex};
 
 use crate::settings;
@@ -432,6 +432,39 @@ impl Store {
         self.c().execute(
             "UPDATE runs SET first_byte_ms = ?, total_ms = ?, exit_code = ?, signal = ?, stdout_bytes = ?, stderr_bytes = ?, input_tokens = ?, output_tokens = ?, total_tokens = ?, cost_usd = ?, finished_at = ? WHERE id = ?",
             params![r.first_byte_ms, r.total_ms, r.exit_code, r.signal, r.stdout_bytes, r.stderr_bytes, r.input_tokens, r.output_tokens, r.total_tokens, r.cost_usd, now_ms(), id],
+        )?;
+        Ok(())
+    }
+
+    /// Totales de ejecuciones y tokens por agente (siempre claude y agy).
+    pub fn run_usage_totals(&self) -> Res<Value> {
+        let mut out = json!({"claude": {}, "agy": {}});
+        for a in ["claude", "agy"] {
+            out[a] = json!({"runs": 0, "inputTokens": 0, "outputTokens": 0, "totalTokens": 0, "costUsd": 0});
+        }
+        let c = self.c();
+        let mut st = c.prepare(
+            "SELECT agent, COUNT(*), COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0), COALESCE(SUM(total_tokens), 0), COALESCE(SUM(cost_usd), 0) FROM runs GROUP BY agent",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?, r.get::<_, f64>(5)?)))?;
+        for row in rows {
+            let (agent, runs, i, o, t, cost) = row?;
+            if agent == "claude" || agent == "agy" {
+                out[agent.as_str()] = json!({"runs": runs, "inputTokens": i, "outputTokens": o, "totalTokens": t, "costUsd": cost});
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn get_usage_cache(&self) -> Option<Value> {
+        let raw: String = self.c().query_row("SELECT value FROM settings WHERE key = '__usage_cache__'", [], |r| r.get(0)).ok()?;
+        serde_json::from_str(&raw).ok()
+    }
+
+    pub fn save_usage_cache(&self, payload: &Value) -> Res<()> {
+        self.c().execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('__usage_cache__', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            params![payload.to_string(), now_ms()],
         )?;
         Ok(())
     }

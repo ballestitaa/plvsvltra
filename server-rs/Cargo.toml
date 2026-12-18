@@ -26,6 +26,8 @@ dunce = "1"
 ureq = { version = "2", features = ["json"] }
 url = "2"
 regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+portable-pty = "0.8"
 
 [profile.release]
 opt-level = "s"
