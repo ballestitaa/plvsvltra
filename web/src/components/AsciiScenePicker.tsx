@@ -19,7 +19,7 @@ export function AsciiScenePicker({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-4">
         <label className="flex min-w-[220px] flex-1 items-center gap-3 text-[12px] text-zinc-400">
-          <span className="shrink-0">Opacidad</span>
+          <span className="shrink-0">{t("Opacidad")}</span>
           <input
             type="range"
             min={5}

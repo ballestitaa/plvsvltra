@@ -281,7 +281,7 @@ export function ContextPanel({
                       onClick={discard}
                       className="mt-1 font-medium text-amber-300 underline underline-offset-2 hover:text-amber-100"
                     >
-                      Descartar borrador y recargar
+                      {t("Descartar borrador y recargar")}
                     </button>
                   </div>
                 </div>
@@ -332,7 +332,7 @@ export function ContextPanel({
                   onChange={(e) => setDraft(e.target.value)}
                   spellCheck={false}
                   placeholder={t("# Memoria compartida del proyecto…")}
-                  className="min-h-0 flex-1 resize-none rounded-xl border border-line bg-bg p-3.5 font-mono text-[12px] leading-[1.65] text-zinc-200 outline-none transition-colors placeholder:text-zinc-700 focus:border-line-strong"
+                  className="min-h-0 flex-1 resize-none rounded-xl border border-line bg-bg p-3.5 font-mono text-[12px] leading-[1.65] text-zinc-200 outline-none [font-variant-ligatures:none] transition-colors placeholder:text-zinc-700 focus:border-line-strong"
                 />
                 <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-600">
                   {t("Compartido entre Claude y Gemini en cada turno. Tus notas fuera del bloque automático se preservan.")}
@@ -450,7 +450,7 @@ export function ContextPanel({
               {git.diffStat && (
                 <div>
                   <div className="mb-1.5 font-mono text-[10.5px] uppercase tracking-wider text-zinc-600">
-                    Resumen diff
+                    {t("Resumen diff")}
                   </div>
                   <pre className="overflow-x-auto rounded-xl border border-line bg-bg p-3 font-mono text-[11px] leading-relaxed text-zinc-500">
                     {git.diffStat}

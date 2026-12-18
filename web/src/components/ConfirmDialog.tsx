@@ -22,7 +22,8 @@ export function ConfirmDialog({
     if (!req) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onAnswer(false);
-      if (e.key === "Enter") onAnswer(true);
+      // En acciones peligrosas Enter no confirma: hay que pulsar el botón a propósito.
+      if (e.key === "Enter" && !req.danger) onAnswer(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
