@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { openDatabase } from "@plvsvltra/db";
-import { buildApp, type BuiltApp } from "./app.js";
+import { buildApp, OPENABLE_EXT, type BuiltApp } from "./app.js";
 import { git } from "./git.js";
 import { Store } from "./store.js";
 import { getFreePort, makeFakeCli, makeTempDir } from "./testUtils.js";
@@ -207,6 +207,14 @@ test("solo un turno a la vez y agente ausente del PATH da error claro", async ()
   const clash = await api<{ error: string }>("POST", `/api/threads/${thread.id}/turns`, { prompt: "dos", mode: "claude" });
   assert.equal(clash.status, 409);
   await readEvents(first.json.turnId);
+
+  // Dos peticiones simultáneas: solo una puede arrancar (antes ambas pasaban el chequeo).
+  const race = await Promise.all([
+    api("POST", `/api/threads/${thread.id}/turns`, { prompt: "a", mode: "claude" }),
+    api("POST", `/api/threads/${thread.id}/turns`, { prompt: "b", mode: "claude" }),
+  ]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [202, 409]);
+  await readEvents((race.find((r) => r.status === 202)!.json as { turnId: string }).turnId);
 });
 
 test("rechaza hosts y orígenes ajenos (anti DNS-rebinding / CSRF)", async () => {
@@ -261,4 +269,23 @@ test("endpoints /api/usage y /api/usage/refresh devuelven caché, refrescan bajo
   assert.equal(live.json.claude.ok, true);
   assert.equal(live.json.claude.remainingPercent, 91);
   assert.equal(live.json.agy.available, false);
+});
+
+test("open-file: solo documentos y medios se abren; scripts y accesos directos solo se muestran en su carpeta", () => {
+  for (const ok of ["a.md", "foto.PNG", "informe.pdf", "datos.csv", "x/y/z.docx"]) assert.equal(OPENABLE_EXT.test(ok), true, ok);
+  for (const bad of ["a.js", "a.jse", "a.py", "a.pyw", "a.url", "a.html", "a.svg", "a.exe", "a.cpl", "a.msc", "a.scf", "a.pif", "a.docm", "noext"]) {
+    assert.equal(OPENABLE_EXT.test(bad), false, bad);
+  }
+});
+
+test("los errores de validación llevan el mensaje traducible con sus parámetros", async () => {
+  const bad = await api<{ error: string; msg: { key: string; params: { key: string; reason: { key: string; params: { min: number; max: number } } } } }>(
+    "PUT",
+    "/api/settings",
+    { runTimeoutSec: 1 },
+  );
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.error, "Ajuste runTimeoutSec: debe ser un entero entre 5 y 7200");
+  assert.equal(bad.json.msg.key, "Ajuste {key}: {reason}");
+  assert.deepEqual(bad.json.msg.params.reason.params, { min: 5, max: 7200 });
 });

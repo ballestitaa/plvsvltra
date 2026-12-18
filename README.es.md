@@ -126,15 +126,16 @@ Genera el ejecutable con Tauri, sin instalador.
 - ✅ No lee ni guarda credenciales, tokens ni archivos de sesión de los CLI.
 - ✅ Solo ejecuta los binarios del `PATH`, como subprocesos, y solo cuando pulsas enviar.
 - ✅ Los argumentos van en array, nunca concatenados en una cadena de shell.
-- ✅ Sin bypass de permisos: en modo no interactivo, las herramientas que piden permiso se deniegan.
-- ✅ La API solo escucha en `127.0.0.1`.
-- ✅ Abrir archivos desde el chat solo sirve dentro de la carpeta del proyecto y nunca ejecuta programas.
+- ✅ Por defecto, las herramientas que piden permiso muestran una tarjeta para aprobar o denegar. La política opcional `auto` (Ajustes) se salta todos los avisos (`--dangerously-skip-permissions`): actívala solo en proyectos de confianza.
+- ✅ La API solo escucha en `127.0.0.1`, rechaza hosts y orígenes ajenos y, en la app de escritorio, exige además un token por arranque que solo recibe la ventana de la app.
+- ✅ Abrir archivos desde el chat solo sirve dentro de la carpeta del proyecto. Solo documentos y medios (md, pdf, imágenes, csv, docx…) se abren con su app; scripts, ejecutables, accesos directos y html/svg solo se muestran en la carpeta.
 
 ## 🧪 Pruebas
 
 ```powershell
 npm run test:db
 npm run test -w @plvsvltra/server
+npm run test:web
 npm run typecheck
 ```
 

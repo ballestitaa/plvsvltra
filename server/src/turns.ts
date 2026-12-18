@@ -94,7 +94,7 @@ export class TurnManager {
     const { store } = this.deps;
     const prompt = input.prompt.trim();
     if (!prompt) throw new HttpError(400, "El prompt está vacío.");
-    if (prompt.length > MAX_PROMPT_CHARS) throw new HttpError(400, `El prompt supera ${MAX_PROMPT_CHARS} caracteres.`);
+    if (prompt.length > MAX_PROMPT_CHARS) throw new HttpError(400, "El prompt supera {max} caracteres.", { max: MAX_PROMPT_CHARS });
 
     const thread = store.getThread(input.threadId);
     if (!thread) throw new HttpError(404, "Hilo no encontrado.");
@@ -104,8 +104,11 @@ export class TurnManager {
 
     const cwd = thread.isolation === "worktree" ? thread.worktree_path : project.path;
     if (!cwd || !(await isDirectory(cwd))) {
-      throw new HttpError(409, `La carpeta de trabajo no existe: ${cwd ?? "(sin worktree)"}.`);
+      throw new HttpError(409, "La carpeta de trabajo no existe: {cwd}.", { cwd: cwd ?? { key: "(sin worktree)" } });
     }
+    // Se repite tras el await: otra petición pudo reservar el hueco mientras se comprobaba la carpeta.
+    // Desde aquí hasta fijar activeId no hay ningún await.
+    if (this.active()) throw new HttpError(409, "Ya hay una ejecución en curso. Detenla o espera a que termine.");
 
     const mode = input.mode ?? thread.mode;
     if (mode !== thread.mode) store.updateThread(thread.id, { mode });

@@ -8,6 +8,10 @@ import App from "./App";
 import { applyUiZoom, readUiZoom } from "./lib/uiZoom";
 import "./index.css";
 
+// La app de escritorio inyecta el token de la API; en cookie para que EventSource (sin cabeceras) también lo envíe.
+const apiToken = (window as { __PLVSVLTRA_TOKEN__?: string }).__PLVSVLTRA_TOKEN__;
+if (apiToken) document.cookie = `pv_token=${apiToken}; path=/; SameSite=Strict`;
+
 applyUiZoom(readUiZoom());
 
 const root = document.getElementById("root");

@@ -19,3 +19,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:db
       - run: npm run test -w @plvsvltra/server
+      - run: npm run test:web
+      - run: npm run build -w @plvsvltra/web

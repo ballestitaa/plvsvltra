@@ -126,15 +126,16 @@ Builds the executable with Tauri, no installer.
 - ✅ Never reads or stores the CLIs' credentials, tokens or session files.
 - ✅ Only runs binaries from your `PATH`, as subprocesses, and only when you press send.
 - ✅ Arguments go in arrays, never concatenated into a shell string.
-- ✅ No permission bypass: in non-interactive mode, tools that ask for permission are denied.
-- ✅ The API only listens on `127.0.0.1`.
-- ✅ Opening files from chat only works inside the project folder and never runs programs.
+- ✅ By default tools that ask for permission show an approve/deny card. The opt-in `auto` policy (Settings) skips every prompt (`--dangerously-skip-permissions`), so only enable it on projects you trust.
+- ✅ The API only listens on `127.0.0.1`, rejects foreign hosts and origins, and in the desktop app also requires a per-launch token that only the app window receives.
+- ✅ Opening files from chat only works inside the project folder. Only documents and media (md, pdf, images, csv, docx…) open in their app; scripts, executables, shortcuts and html/svg are just revealed in the folder.
 
 ## 🧪 Tests
 
 ```powershell
 npm run test:db
 npm run test -w @plvsvltra/server
+npm run test:web
 npm run typecheck
 ```
 

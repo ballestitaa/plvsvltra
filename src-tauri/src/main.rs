@@ -74,7 +74,16 @@ fn wait_until_ready(port: u16, child: &mut Child, timeout: Duration) -> Result<(
     Err("el servidor no respondió a tiempo. Revisa server.log en la carpeta de datos.".into())
 }
 
-fn start_server(app: &AppHandle, port: u16) -> Result<Child, Box<dyn std::error::Error>> {
+/// Token aleatorio por arranque (128 bits del RandomState de std, sembrado por el SO).
+/// Lo exige la API y solo lo recibe la ventana de la app: otros procesos locales no pueden llamar a la API.
+fn new_token() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    (0..4)
+        .map(|_| format!("{:016x}", std::collections::hash_map::RandomState::new().build_hasher().finish()))
+        .collect()
+}
+
+fn start_server(app: &AppHandle, port: u16, token: &str) -> Result<Child, Box<dyn std::error::Error>> {
     let dir = server_dir(app).ok_or("no se encontró el servidor empaquetado (resources/server)")?;
     let data_dir = plain(app.path().app_data_dir()?);
     fs::create_dir_all(&data_dir)?;
@@ -87,6 +96,7 @@ fn start_server(app: &AppHandle, port: u16) -> Result<Child, Box<dyn std::error:
         .env("PLVSVLTRA_PORT", port.to_string())
         .env("PLVSVLTRA_DATA_DIR", &data_dir)
         .env("PLVSVLTRA_WEB_DIST", dir.join("web"))
+        .env("PLVSVLTRA_API_TOKEN", token)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(log_err));
@@ -121,13 +131,15 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             let port = pick_port()?;
-            let mut child = start_server(&handle, port)?;
+            let token = new_token();
+            let mut child = start_server(&handle, port, &token)?;
             wait_until_ready(port, &mut child, Duration::from_secs(30))?;
             app.manage(ServerProcess(Mutex::new(Some(child))));
 
             let url = format!("http://127.0.0.1:{port}/").parse()?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("PlvsVltra")
+                .initialization_script(format!("window.__PLVSVLTRA_TOKEN__ = '{token}';"))
                 // Sin marco: la barra superior de la web lleva los botones de ventana. Solo con el puerto
                 // fijo, porque los permisos de ventana de la web dependen de ese origen.
                 .decorations(port != DESKTOP_PORT)

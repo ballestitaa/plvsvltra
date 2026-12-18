@@ -2,6 +2,9 @@ import type { AgentId } from "@plvsvltra/db";
 import { EFFORTS } from "./catalog.js";
 import { HttpError } from "./errors.js";
 
+/** Error de validación de un valor: mensaje traducible (ver `Msg`). */
+const invalid = (key: string, params?: Record<string, string | number>) => new HttpError(400, key, params);
+
 export const CLAUDE_PERMISSION_MODES = ["acceptEdits", "plan", "default", "auto", "dontAsk"] as const;
 export const AGY_MODES = ["accept-edits", "plan", "auto"] as const;
 export const UI_LANGUAGES = ["en", "es"] as const;
@@ -105,57 +108,57 @@ type Validator = (value: unknown) => unknown;
 function oneOf<T extends string>(allowed: readonly T[]): Validator {
   return (v) => {
     if (typeof v === "string" && (allowed as readonly string[]).includes(v)) return v;
-    throw new Error(`debe ser uno de: ${allowed.join(", ")}`);
+    throw invalid("debe ser uno de: {list}", { list: allowed.join(", ") });
   };
 }
 
 function intRange(min: number, max: number): Validator {
   return (v) => {
     if (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max) return v;
-    throw new Error(`debe ser un entero entre ${min} y ${max}`);
+    throw invalid("debe ser un entero entre {min} y {max}", { min, max });
   };
 }
 
 function boolVal(): Validator {
   return (v) => {
     if (typeof v === "boolean") return v;
-    throw new Error("debe ser booleano");
+    throw invalid("debe ser booleano");
   };
 }
 
 function modelId(allowEmpty: boolean): Validator {
   return (v) => {
     if (typeof v === "string" && ((allowEmpty && v === "") || MODEL_ID.test(v))) return v;
-    throw new Error("identificador de modelo no válido");
+    throw invalid("identificador de modelo no válido");
   };
 }
 
 function tierSpec(): Validator {
   return (v) => {
     if (typeof v === "string" && v.length <= 400 && /^[A-Za-z0-9._:/*, -]*$/.test(v)) return v;
-    throw new Error("lista de claves separadas por comas (un `*` marca el escalón por defecto)");
+    throw invalid("lista de claves separadas por comas (un `*` marca el escalón por defecto)");
   };
 }
 
 function textMax(max: number): Validator {
   return (v) => {
     if (typeof v === "string" && v.length <= max) return v;
-    throw new Error(`debe ser texto de como máximo ${max} caracteres`);
+    throw invalid("debe ser texto de como máximo {max} caracteres", { max });
   };
 }
 
 const VALIDATORS: { [K in keyof AppSettings]: Validator } = {
   ollamaUrl: (v) => {
-    if (typeof v !== "string") throw new Error("debe ser una URL");
+    if (typeof v !== "string") throw invalid("debe ser una URL");
     let url: URL;
     try {
       url = new URL(v);
     } catch {
-      throw new Error("URL no válida");
+      throw invalid("URL no válida");
     }
     const loopback = ["127.0.0.1", "localhost", "[::1]"];
     if (!["http:", "https:"].includes(url.protocol) || !loopback.includes(url.hostname)) {
-      throw new Error("solo se admite un host local (127.0.0.1, localhost o ::1)");
+      throw invalid("solo se admite un host local (127.0.0.1, localhost o ::1)");
     }
     return url.origin;
   },
@@ -193,11 +196,11 @@ export function validateSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch)) {
-    if (!(key in VALIDATORS)) throw new HttpError(400, `Ajuste desconocido: ${key}`);
+    if (!(key in VALIDATORS)) throw new HttpError(400, "Ajuste desconocido: {key}", { key });
     try {
       out[key] = VALIDATORS[key as keyof AppSettings](value);
     } catch (err) {
-      throw new HttpError(400, `Ajuste ${key}: ${(err as Error).message}`);
+      throw new HttpError(400, "Ajuste {key}: {reason}", { key, reason: err instanceof HttpError ? err.msg : (err as Error).message });
     }
   }
   return out as Partial<AppSettings>;

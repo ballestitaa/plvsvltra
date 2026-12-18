@@ -18,6 +18,7 @@
     "build": "npm run build -w @plvsvltra/db && npm run build -w @plvsvltra/server && npm run build -w @plvsvltra/web",
     "typecheck": "tsc -b && npm run typecheck -w @plvsvltra/web",
     "test:db": "npm run test -w @plvsvltra/db",
+    "test:web": "npm run test -w @plvsvltra/web",
     "desktop:prepare": "node scripts/prepare-desktop.mjs",
     "desktop:build": "node scripts/prepare-desktop.mjs && tauri build",
     "desktop:exe": "node scripts/prepare-desktop.mjs && tauri build --no-bundle",
