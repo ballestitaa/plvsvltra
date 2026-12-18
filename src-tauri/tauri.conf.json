@@ -14,8 +14,23 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "ballestitaa",
+    "copyright": "Copyright © 2026 ballestitaa",
+    "category": "DeveloperTool",
+    "shortDescription": "Orquestador local de Claude Code y Google Antigravity",
+    "longDescription": "PlvsVltra orquesta los CLI de Claude Code y Google Antigravity con un router inteligente y memoria compartida por proyecto.",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "resources": { "../web/dist": "web" }
+    "resources": { "../web/dist": "web" },
+    "windows": {
+      "nsis": {
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "installerIcon": "icons/icon.ico",
+        "installMode": "currentUser",
+        "languages": ["Spanish", "English"],
+        "displayLanguageSelector": false
+      }
+    }
   }
 }
 
