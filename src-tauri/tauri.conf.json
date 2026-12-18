@@ -27,7 +27,8 @@
         "sidebarImage": "installer/sidebar.bmp",
         "installerIcon": "icons/icon.ico",
         "installMode": "currentUser",
-        "languages": ["Spanish", "English"],
+        "template": "installer/installer.nsi",
+        "languages": ["Spanish"],
         "displayLanguageSelector": false
       }
     }
