@@ -1,4 +1,15 @@
 import { t } from "./lib/i18n";
+
+/** Mensaje del servidor con huecos: se traduce la clave y se rellenan los parámetros (también los anidados). */
+interface Msg {
+  key: string;
+  params?: Record<string, string | number | Msg>;
+}
+const tMsg = (m: Msg): string =>
+  t(
+    m.key,
+    Object.fromEntries(Object.entries(m.params ?? {}).map(([k, v]) => [k, typeof v === "object" ? tMsg(v) : v])),
+  );
 import type {
   ContextResponse,
   GitSnapshot,
@@ -46,8 +57,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
   }
   if (!res.ok) {
-    const message = (data as { error?: string } | null)?.error ?? `Error ${res.status}`;
-    throw new ApiError(res.status, t(message));
+    const body = data as { error?: string; msg?: Msg } | null;
+    throw new ApiError(res.status, body?.msg ? tMsg(body.msg) : t(body?.error ?? `Error ${res.status}`));
   }
   return data as T;
 }
@@ -78,7 +89,7 @@ export const api = {
   },
   messages: (threadId: string) => request<Message[]>("GET", `/threads/${threadId}/messages`),
   openThreadFile: (threadId: string, path: string) =>
-    request<{ opened: string }>("POST", `/threads/${threadId}/open-file`, { path }),
+    request<{ opened: string; revealed: boolean }>("POST", `/threads/${threadId}/open-file`, { path }),
 
   startTurn: (threadId: string, prompt: string, mode: ThreadMode, model: string | null) =>
     request<StartedTurn>("POST", `/threads/${threadId}/turns`, { prompt, mode, model }),

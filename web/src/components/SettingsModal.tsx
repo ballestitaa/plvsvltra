@@ -1,6 +1,6 @@
 import { t } from "../lib/i18n";
 import { motion } from "framer-motion";
-import { Brain, Cpu, Layers, Loader2, Mail, Monitor, Palette, Puzzle, RefreshCw, RotateCcw, Sliders, X } from "lucide-react";
+import { AlertTriangle, Brain, Cpu, Layers, Loader2, Mail, Monitor, Palette, Puzzle, RefreshCw, RotateCcw, Sliders, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import type { RouterStatus } from "../lib/agents";
@@ -8,6 +8,7 @@ import { readUiZoom, saveUiZoom, UI_ZOOM_DEFAULT, UI_ZOOM_OPTIONS, type UiZoom }
 import type { AppearanceState } from "../lib/themes";
 import type { AgyModel, AgentId, Health, ModelFamily, Settings, UserPriority, UserProfile } from "../types";
 import { ClaudeIcon, GeminiIcon, RouterIcon } from "./AgentIcons";
+import type { ConfirmRequest } from "./ConfirmDialog";
 import { OllamaInstaller } from "./OllamaInstaller";
 import { Choice, Row, Section, Switch } from "./settingsUi";
 import { GithubMark } from "./Sidebar";
@@ -186,6 +187,7 @@ export function SettingsModal({
   initialTab = "general",
   onClose,
   onSaved,
+  onConfirm,
   onRefreshHealth,
   onReopenOnboarding,
 }: {
@@ -198,6 +200,8 @@ export function SettingsModal({
   initialTab?: SettingsTab;
   onClose: () => void;
   onSaved: (settings: Settings) => void;
+  /** Confirmación con el diálogo de la app (acciones peligrosas). */
+  onConfirm: (req: ConfirmRequest) => Promise<boolean>;
   onRefreshHealth: () => void;
   onReopenOnboarding: () => void;
 }) {
@@ -261,6 +265,15 @@ export function SettingsModal({
   }, [onClose]);
 
   async function save() {
+    if (changed.permissionPolicy === "auto") {
+      const ok = await onConfirm({
+        title: t("¿Aprobar todo automáticamente?"),
+        message: t("Claude y Gemini ejecutarán comandos y editarán archivos sin preguntarte, también fuera de la carpeta del proyecto. Actívalo solo en proyectos de confianza."),
+        okLabel: t("Activar aprobación automática"),
+        danger: true,
+      });
+      if (!ok) return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -378,18 +391,23 @@ export function SettingsModal({
                     </Row>
                   </Section>
 
-                  <Section title="Permisos">
+                  <Section title={t("Permisos")}>
                     <Row
                       stacked
                       title={t("Cuando un agente quiera ejecutar algo")}
                       description={
                         draft.permissionPolicy === "ask"
                           ? t("Cuando Claude o Gemini quieran ejecutar un comando o una acción que pide permiso, saldrá una tarjeta para aprobarla o denegarla.")
-                          : t("Cuidado: ambos CLI ejecutan lo que quieran sin preguntar (--dangerously-skip-permissions), también comandos de shell y fuera de la carpeta del proyecto.")
+                          : (
+                            <span className="flex items-start gap-2 rounded-lg border border-red-400/30 bg-red-500/10 px-2.5 py-2 text-red-200">
+                              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-300" />
+                              <span>{t("Cuidado: ambos CLI ejecutan lo que quieran sin preguntar (--dangerously-skip-permissions), también comandos de shell y fuera de la carpeta del proyecto.")}</span>
+                            </span>
+                          )
                       }
                     >
                       <Choice
-                        label="Permisos"
+                        label={t("Permisos")}
                         value={draft.permissionPolicy}
                         options={[
                           { id: "ask", label: t("Preguntarme (tarjeta)") },
@@ -408,10 +426,10 @@ export function SettingsModal({
                         value={draft.userProfile}
                         onChange={(e) => set("userProfile", e.target.value as UserProfile)}
                       >
-                        <option value="fullstack">Full-stack & Arquitectura</option>
+                        <option value="fullstack">{t("Full-stack & Arquitectura")}</option>
                         <option value="frontend">Frontend & UI</option>
                         <option value="scripting">{t("Scripting & Automatización")}</option>
-                        <option value="custom">Personalizado</option>
+                        <option value="custom">{t("Personalizado")}</option>
                       </select>
                     </Row>
                     <Row title={t("Prioridad por defecto")}>
@@ -774,7 +792,7 @@ export function SettingsModal({
                               {m.name}
                             </option>
                           ))}
-                          <option value="__custom__">Personalizado…</option>
+                          <option value="__custom__">{t("Personalizado…")}</option>
                         </select>
                         {customClaudeModel && (
                           <input
@@ -888,7 +906,7 @@ export function SettingsModal({
                               ))}
                             </optgroup>
                           ))}
-                          <option value="__custom__">Personalizado…</option>
+                          <option value="__custom__">{t("Personalizado…")}</option>
                         </select>
                         {(customAgyModel || !isPresetAgy) && (
                           <input
@@ -904,9 +922,9 @@ export function SettingsModal({
                   </Section>
 
                   <Section title={t("Ejecución")}>
-                    <Row stacked title="Modo (--mode)" description={selectedAgyMode?.desc}>
+                    <Row stacked title={t("Modo (--mode)")} description={selectedAgyMode?.desc}>
                       <select
-                        aria-label="Modo Antigravity"
+                        aria-label={t("Modo Antigravity")}
                         className="field font-mono !text-[12px]"
                         value={draft.agyMode}
                         onChange={(e) => set("agyMode", e.target.value as Settings["agyMode"])}
@@ -943,7 +961,7 @@ export function SettingsModal({
                   >
                     <Mail size={20} />
                     <span className="flex flex-col">
-                      <span className="text-[13px] font-medium">Correo</span>
+                      <span className="text-[13px] font-medium">{t("Correo")}</span>
                       <span className="font-mono text-[11.5px] text-zinc-500">plvsvltra@ballestitaa.dev</span>
                     </span>
                   </a>
@@ -957,7 +975,7 @@ export function SettingsModal({
         <div className="flex shrink-0 items-center justify-between border-t border-line bg-bg/40 px-5 py-3">
           <span className="font-mono text-[11px] text-zinc-600">
             {dirty
-              ? `${Object.keys(changed).length} cambio(s) pendiente(s)`
+              ? t("{n} cambio(s) pendiente(s)", { n: Object.keys(changed).length })
               : instant
                 ? t("Los cambios se aplican al momento")
                 : t("Sin cambios pendientes")}

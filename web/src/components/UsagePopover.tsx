@@ -402,7 +402,7 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
             : "border-line bg-transparent text-zinc-300 hover:border-line-strong hover:bg-panel hover:text-zinc-100"
         }`}
       >
-        <span className="inline-flex items-center gap-1.5" title={t("Cuota restante en Claude Code")}>
+        <span className="inline-flex items-center gap-1.5" title={claudePct === null ? t("Claude Code: sin datos de cuota todavía · pulsa para consultar") : t("Cuota restante en Claude Code")}>
           <MiniRadialRing percent={claudePct} color="var(--accent-claude)" loading={loading} agent="claude" />
           <span
             className={`font-mono text-[11px] ${
@@ -415,7 +415,7 @@ export function UsagePopover({ usage, loading, open, onOpenChange, onRefresh }: 
 
         <span className="h-3 w-px bg-white/[0.09]" aria-hidden="true" />
 
-        <span className="inline-flex items-center gap-1.5" title={t("Cuota restante en Antigravity (Gemini)")}>
+        <span className="inline-flex items-center gap-1.5" title={agyPct === null ? t("Antigravity: sin datos de cuota todavía · pulsa para consultar") : t("Cuota restante en Antigravity (Gemini)")}>
           <MiniRadialRing percent={agyPct} color="var(--accent-gemini)" loading={loading} agent="agy" />
           <span
             className={`font-mono text-[11px] ${

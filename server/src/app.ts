@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { randomUUID } from "node:crypto";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import type { IncomingHttpHeaders } from "node:http";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -23,23 +24,57 @@ import { UsageService, type ProviderQuota } from "./usage.js";
 /** Mismo criterio que los ajustes: IDs de modelo sin espacios ni caracteres de shell. */
 const MODEL_ID = /^[A-Za-z0-9._:/-]{1,100}$/;
 
-/** Extensiones que no se abren desde el chat: ejecutan código al abrirse. */
-const EXECUTABLE_EXT = /\.(exe|com|bat|cmd|ps1|psm1|msi|msp|lnk|scr|vbs|vbe|wsf|wsh|reg|hta|jar|app|sh|command)$/i;
+/**
+ * Lista blanca de tipos que se abren con la app del sistema: documentos y medios que no ejecutan código.
+ * Todo lo demás (scripts, ejecutables, html/svg, accesos directos…) solo se muestra en su carpeta:
+ * en Windows `.js`, `.py` o `.url` se ejecutarían al abrirlos.
+ */
+export const OPENABLE_EXT =
+  /\.(md|markdown|txt|log|csv|tsv|json|ya?ml|toml|pdf|png|jpe?g|gif|webp|bmp|ico|mp3|wav|ogg|mp4|webm|mov|docx|xlsx|pptx|odt|ods|odp|rtf)$/i;
 
-/** Abre un archivo con la app por defecto del sistema, sin esperar a que termine. */
-function openWithSystem(file: string): void {
-  const [cmd, args] =
-    process.platform === "win32"
-      ? ["explorer.exe", [file]]
-      : process.platform === "darwin"
-        ? ["open", [file]]
-        : ["xdg-open", [file]];
-  const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
+/** Abre un archivo con la app por defecto del sistema, o lo muestra en su carpeta (`reveal`), sin esperar. */
+function openWithSystem(file: string, reveal: boolean): void {
+  let cmd: string;
+  let args: string[];
+  let verbatim = false;
+  if (process.platform === "win32") {
+    cmd = "explorer.exe";
+    // `/select,"ruta"` va tal cual: explorer no entiende el escapado habitual de Node.
+    args = reveal ? [`/select,"${file}"`] : [file];
+    verbatim = reveal;
+  } else if (process.platform === "darwin") {
+    [cmd, args] = ["open", reveal ? ["-R", file] : [file]];
+  } else {
+    [cmd, args] = ["xdg-open", [reveal ? dirname(file) : file]];
+  }
+  const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: verbatim });
   child.on("error", () => {});
   child.unref();
 }
 
+const WEB_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+/** Token por arranque: cabecera `x-plvsvltra-token` o cookie `pv_token` (EventSource no puede enviar cabeceras). */
+function hasValidToken(headers: IncomingHttpHeaders, token: string): boolean {
+  const cookie = /(?:^|;\s*)pv_token=([^;]+)/.exec(headers.cookie ?? "")?.[1];
+  const given = Buffer.from(String(headers["x-plvsvltra-token"] ?? cookie ?? ""));
+  const expected = Buffer.from(token);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
 export interface AppOptions {
+  /** Si se indica, toda petición a `/api/*` debe llevar este token. En desarrollo no se usa. */
+  apiToken?: string;
   store: Store;
   dataDir: string;
   port: number;
@@ -119,10 +154,17 @@ export function buildApp(options: AppOptions): BuiltApp {
     if (!host || !allowedHosts.has(host)) throw new HttpError(403, "Host no permitido.");
     const origin = request.headers.origin;
     if (origin && !allowedOrigins.has(origin)) throw new HttpError(403, "Origen no permitido.");
+    if (options.apiToken && request.url.startsWith("/api/") && !hasValidToken(request.headers, options.apiToken)) {
+      throw new HttpError(401, "Falta el token de la API.");
+    }
   });
 
   if (options.webDist) {
     const root = options.webDist;
+    // La web renderiza texto de modelos: sin scripts ajenos ni conexiones fuera del propio servidor.
+    app.addHook("onRequest", async (request, reply) => {
+      if (!request.url.startsWith("/api/")) reply.header("Content-Security-Policy", WEB_CSP);
+    });
     void app.register(fastifyStatic, { root, wildcard: false });
     // SPA: cualquier GET que no sea de la API devuelve index.html.
     app.setNotFoundHandler((request, reply) => {
@@ -138,7 +180,7 @@ export function buildApp(options: AppOptions): BuiltApp {
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof HttpError) {
-      void reply.status(error.status).send({ error: error.message });
+      void reply.status(error.status).send({ error: error.message, msg: error.msg });
       return;
     }
     const status = (error as { statusCode?: number }).statusCode;
@@ -519,17 +561,15 @@ export function buildApp(options: AppOptions): BuiltApp {
     }
     const root = await realpath(cwd);
     const target = await realpath(resolve(root, body.path)).catch(() => null);
-    if (!target) throw new HttpError(404, `No existe: ${body.path}`);
+    if (!target) throw new HttpError(404, "No existe: {path}", { path: body.path });
     const rel = relative(root, target);
     if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
       throw new HttpError(403, "El archivo está fuera de la carpeta del proyecto.");
     }
     if (!(await stat(target)).isFile()) throw new HttpError(400, "No es un archivo.");
-    if (EXECUTABLE_EXT.test(target)) {
-      throw new HttpError(403, "No se abren ejecutables desde el chat. Ábrelo desde el explorador de archivos.");
-    }
-    openWithSystem(target);
-    return { opened: rel };
+    const reveal = !OPENABLE_EXT.test(target);
+    openWithSystem(target, reveal);
+    return { opened: rel, revealed: reveal };
   });
 
   app.get("/api/projects/:id/git", async (request) => {

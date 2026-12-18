@@ -13,7 +13,7 @@ import {
   Terminal,
   Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import type { Health, Settings, UserPriority, UserProfile } from "../types";
 import { ClaudeIcon, GeminiIcon, RouterIcon } from "./AgentIcons";
@@ -24,7 +24,7 @@ import { OllamaInstaller } from "./OllamaInstaller";
 const PROFILES = (): { id: UserProfile; title: string; desc: string; icon: typeof Code2 }[] => [
   {
     id: "fullstack",
-    title: "Full-stack & Arquitectura",
+    title: t("Full-stack & Arquitectura"),
     desc: t("Diseño de APIs, esquemas de datos, refactors y debugging transversal."),
     icon: Code2,
   },
@@ -42,14 +42,14 @@ const PROFILES = (): { id: UserProfile; title: string; desc: string; icon: typeo
   },
   {
     id: "custom",
-    title: "Personalizado",
+    title: t("Personalizado"),
     desc: t("Flujo libre adaptando manualmente el enrutado y la memoria."),
     icon: Sparkles,
   },
 ];
 
 const MEMORY_CHIPS = () => [
-  "Sistema operativo: Windows (PowerShell)",
+  t("Sistema operativo: Windows (PowerShell)"),
   t("Idioma preferido: Español técnico y conciso"),
   t("TypeScript estricto, sin `any` ni duplicación"),
   t("Priorizar ediciones mínimas y verificar con tests"),
@@ -112,6 +112,17 @@ export function OnboardingWizard({
     }
   }
 
+  // Escape = "Omitir asistente" (guarda los valores recomendados), igual que el botón.
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) void finishRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [saving]);
+
   return (
     <div className="fixed inset-0 z-modal flex items-center justify-center bg-bg/95 p-4 backdrop-blur-sm">
       <div
@@ -131,10 +142,10 @@ export function OnboardingWizard({
             <Logo size={26} />
             <div>
               <h2 className="text-[14.5px] font-semibold tracking-tight text-zinc-100">
-                Bienvenido a PlvsVltra
+                {t("Bienvenido a PlvsVltra")}
               </h2>
               <p className="text-[11.5px] text-zinc-500">
-                Configuración inicial · Paso {step} de 3
+                {t("Configuración inicial · Paso {step} de 3", { step })}
               </p>
             </div>
           </div>
@@ -274,8 +285,8 @@ export function OnboardingWizard({
                   value={memory}
                   onChange={(e) => setMemory(e.target.value)}
                   rows={6}
-                  placeholder={t("- Trabajo en Windows con PowerShell&#10;- Prefiero respuestas directas y código TypeScript estricto&#10;- Ejecuta siempre los tests tras editar")}
-                  className="field min-h-[150px] resize-none font-mono !text-[12px] leading-relaxed"
+                  placeholder={t("- Trabajo en Windows con PowerShell\n- Prefiero respuestas directas y código TypeScript estricto\n- Ejecuta siempre los tests tras editar")}
+                  className="field min-h-[150px] resize-none font-mono !text-[12px] leading-relaxed [font-variant-ligatures:none]"
                 />
 
                 <div>
@@ -396,7 +407,7 @@ export function OnboardingWizard({
                 disabled={saving}
               >
                 <ArrowLeft size={13} />
-                <span>Anterior</span>
+                <span>{t("Anterior")}</span>
               </button>
             ) : (
               <button
@@ -405,7 +416,7 @@ export function OnboardingWizard({
                 className="btn text-zinc-500"
                 disabled={saving}
               >
-                Omitir asistente
+                {t("Omitir asistente")}
               </button>
             )}
 

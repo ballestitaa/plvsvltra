@@ -13,6 +13,8 @@ import {
   Cpu,
   Eye,
   EyeOff,
+  Folder,
+  FolderPlus,
   GitCompareArrows,
   Layers,
   Loader2,
@@ -67,7 +69,7 @@ const STARTERS_BY_PROFILE = (): Record<UserProfile, StarterCard[]> => ({
   fullstack: [
     {
       icon: Compass,
-      tag: "Arquitectura",
+      tag: t("Arquitectura"),
       title: t("Mapa del repositorio"),
       description: t("Analiza módulos clave, contratos HTTP/DB y puntos críticos del sistema."),
       prompt:
@@ -93,7 +95,7 @@ const STARTERS_BY_PROFILE = (): Record<UserProfile, StarterCard[]> => ({
   frontend: [
     {
       icon: Palette,
-      tag: "UI / UX",
+      tag: t("UI / UX"),
       title: "Auditar componentes UI",
       description: t("Revisa jerarquía visual, contraste, accesibilidad y estados vacíos."),
       prompt:
@@ -109,7 +111,7 @@ const STARTERS_BY_PROFILE = (): Record<UserProfile, StarterCard[]> => ({
     },
     {
       icon: GitCompareArrows,
-      tag: "Sistema visual",
+      tag: t("Sistema visual"),
       title: t("Revisar tokens y CSS"),
       description: t("Unifica variables, radios, espaciados y micro-animaciones de la interfaz."),
       prompt:
@@ -145,14 +147,14 @@ const STARTERS_BY_PROFILE = (): Record<UserProfile, StarterCard[]> => ({
   custom: [
     {
       icon: Compass,
-      tag: "Explorar",
+      tag: t("Explorar"),
       title: t("Resumen del proyecto"),
       description: t("Obtén una radiografía clara de archivos, dependencias y scripts."),
       prompt: t("Explora el repositorio actual y dame un resumen ejecutivo de su estructura, dependencias y comandos."),
     },
     {
       icon: Layers,
-      tag: "Planificar",
+      tag: t("Planificar"),
       title: t("Planificar siguiente tarea"),
       description: t("Define alcance y criterios de aceptación antes de implementar."),
       prompt: t("Ayúdame a planificar la siguiente iteración sobre este proyecto definiendo archivos y validaciones."),
@@ -181,20 +183,28 @@ function dynamicGreeting(projectName?: string | null): string {
 }
 
 /** Título gigante: WarpText (React Bits), vidrio que se curva con el cursor sobre Archivo en negrita. */
-function HeroDisplayTitle({ text }: { text: string }) {
+function HeroDisplayTitle({ text, compact = false }: { text: string; compact?: boolean }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 14, filter: "blur(8px)" }}
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       className="relative w-full select-none"
-      style={{ height: "clamp(120px, calc(24vh / var(--ui-zoom, 1.33)), 200px)", color: "#e4e4e7" }}
+      style={{
+        height: compact ? "clamp(80px, calc(14vh / var(--ui-zoom, 1.33)), 110px)" : "clamp(120px, calc(24vh / var(--ui-zoom, 1.33)), 200px)",
+        color: "#e4e4e7",
+      }}
     >
       <WarpText
         text={text}
+        className="!min-h-0 h-full" /* .warp-text trae min-height: 220px, que ignoraba el alto del contenedor */
         fontFamily="'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif"
         fontWeight={700}
-        fontSize="clamp(3.2rem, min(calc(11vw / var(--ui-zoom, 1.33)), calc(16vh / var(--ui-zoom, 1.33))), 8.5rem)"
+        fontSize={
+          compact
+            ? "clamp(2.4rem, min(calc(9vw / var(--ui-zoom, 1.33)), calc(10vh / var(--ui-zoom, 1.33))), 5rem)"
+            : "clamp(3.2rem, min(calc(11vw / var(--ui-zoom, 1.33)), calc(16vh / var(--ui-zoom, 1.33))), 8.5rem)"
+        }
         letterSpacing="-0.03em"
         warpStrength={0.05}
         speed={0.4}
@@ -428,7 +438,7 @@ function AssistantMessage({
               >
                 <ClaudeIcon size={12.5} />
               </motion.span>
-              <span className="font-mono text-[11px] text-zinc-300">Evaluando prompt…</span>
+              <span className="font-mono text-[11px] text-zinc-300">{t("Evaluando prompt…")}</span>
               <motion.span
                 animate={{ opacity: [1, 0.45, 1] }}
                 transition={{ duration: 1.2, repeat: Infinity }}
@@ -504,7 +514,7 @@ function AssistantMessage({
               size={11.5}
               className={`transition-transform duration-150 ${open ? "rotate-90" : ""}`}
             />
-            <span>Traza</span>
+            <span>{t("Traza")}</span>
             {tools.length > 0 && (
               <span className="font-mono text-[10px] text-zinc-400">· {tools.length}</span>
             )}
@@ -772,7 +782,14 @@ export function ChatView({
   asciiOpacity = 0.45,
   showCost = false,
   routerBackend = null,
+  projects = [],
+  onSelectProject,
+  onAddFolder,
 }: {
+  /** Proyectos vinculados: la pantalla sin proyecto seleccionado los ofrece como acceso directo. */
+  projects?: { id: string; name: string }[];
+  onSelectProject?: (id: string) => void;
+  onAddFolder?: () => void;
   asciiScene?: string | null;
   asciiOpacity?: number;
   showCost?: boolean;
@@ -793,6 +810,20 @@ export function ChatView({
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   useSmoothWheel(scrollEl);
   const [showScrollDown, setShowScrollDown] = useState(false);
+  // Ventana baja: pantalla de inicio compacta para que las tarjetas de inicio rápido no queden bajo el composer.
+  // Valor inicial estimado con la ventana (sin cabecera ni zoom) para no montar el título dos veces.
+  const [compact, setCompact] = useState(() => {
+    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ui-zoom")) || 1;
+    return window.innerHeight / zoom - 48 < 800;
+  });
+  useEffect(() => {
+    if (!scrollEl) return;
+    const update = () => setCompact(scrollEl.clientHeight < 800);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(scrollEl);
+    return () => ro.disconnect();
+  }, [scrollEl]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -848,11 +879,42 @@ export function ChatView({
         <HeroDisplayTitle text="PlvsVltra" />
         {/* Texto y pastillas centrados en la columna, igual que el campo de abajo */}
         <div className="relative z-10 flex flex-col items-center">
-          <p className="mt-3 max-w-lg text-center text-lg leading-relaxed text-zinc-400">
-            {t("Vincula una carpeta local desde la barra lateral para orquestar")}{" "}
-            <span className="text-claude">Claude Code</span> {t("y")}{" "}
-            <span className="text-gemini">Google Antigravity</span> {t("sobre una misma memoria compartida.")}
-          </p>
+          {projects.length === 0 ? (
+            <p className="mt-3 max-w-lg text-center text-lg leading-relaxed text-zinc-400">
+              {t("Vincula una carpeta local desde la barra lateral para orquestar")}{" "}
+              <span className="text-claude">Claude Code</span> {t("y")}{" "}
+              <span className="text-gemini">Google Antigravity</span> {t("sobre una misma memoria compartida.")}
+            </p>
+          ) : (
+            <p className="mt-3 max-w-lg text-center text-lg leading-relaxed text-zinc-400">{t("Elige un proyecto para continuar.")}</p>
+          )}
+          <div className="mt-4 flex max-w-xl flex-wrap items-center justify-center gap-2">
+            {projects.slice(0, 4).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onSelectProject?.(p.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised/80 px-3 py-1.5 text-[13px] font-medium text-zinc-100 transition-colors hover:bg-panel"
+              >
+                <Folder size={13.5} className="text-zinc-400" />
+                <span className="max-w-[180px] truncate">{p.name}</span>
+              </button>
+            ))}
+            {onAddFolder && (
+              <button
+                type="button"
+                onClick={onAddFolder}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                  projects.length === 0
+                    ? "border border-zinc-200 bg-zinc-100 text-zinc-900 hover:bg-white"
+                    : "border border-line text-zinc-400 hover:border-line-strong hover:text-zinc-100"
+                }`}
+              >
+                <FolderPlus size={13.5} />
+                <span>{projects.length === 0 ? t("Vincular una carpeta") : t("Vincular otra carpeta")}</span>
+              </button>
+            )}
+          </div>
           <div className="mt-0">
             <InlineHealthPills health={health ?? null} />
           </div>
@@ -917,7 +979,7 @@ export function ChatView({
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.28, ease: "easeOut" }}
-              className="relative flex flex-col items-center pt-12 text-center sm:pt-20"
+              className={`relative flex flex-col items-center text-center ${compact ? "pt-2" : "pt-12 sm:pt-20"}`}
             >
               {/* Aura ambiental centrada detrás del Hero */}
               <div
@@ -941,24 +1003,26 @@ export function ChatView({
                   />
                 )}
                 {/* Misma bienvenida que la pantalla de inicio; el proyecto activo ya se ve en la cabecera */}
-                <Logo size={42} className="mb-5" />
+                {!compact && <Logo size={42} className="mb-5" />}
 
-                <HeroDisplayTitle text="PlvsVltra" />
+                {/* key: WarpText no reajusta bien el alto de su lienzo si cambia el contenedor; se remonta */}
+                <HeroDisplayTitle key={compact ? "compact" : "full"} text="PlvsVltra" compact={compact} />
 
                 <motion.p
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.28, delay: 0.12 }}
-                  className="mt-3 max-w-lg text-center text-lg leading-relaxed text-zinc-400"
+                  className={`max-w-lg text-center leading-relaxed text-zinc-400 ${compact ? "mt-2 text-[15px]" : "mt-3 text-lg"}`}
                 >
                   {dynamicGreeting(projectName)}
                 </motion.p>
 
-                <InlineHealthPills health={health ?? null} />
+                {/* En ventanas bajas se omiten: el estado ya se ve en los puntos de la barra lateral */}
+                {!compact && <InlineHealthPills health={health ?? null} />}
               </div>
 
               {/* Control discreto para mostrar/ocultar tarjetas de arranque rápido */}
-              <div className="relative z-10 mt-9 flex w-full items-center justify-between border-b border-line pb-2.5">
+              <div className={`relative z-10 flex w-full items-center justify-between border-b border-line pb-2.5 ${compact ? "mt-5" : "mt-9"}`}>
                 <span className={`font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 ${asciiScene ? "rounded-md bg-bg/80 px-2 py-0.5" : ""}`}>
                   {t("Inicio rápido")}
                 </span>
@@ -969,7 +1033,7 @@ export function ChatView({
                     className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] text-zinc-500 transition-colors hover:bg-white/[0.04] hover:text-zinc-200 ${asciiScene ? "bg-bg/80" : ""}`}
                   >
                     {hideStarters ? <Eye size={12.5} /> : <EyeOff size={12.5} />}
-                    <span>{hideStarters ? t("Mostrar sugerencias") : "Lienzo limpio"}</span>
+                    <span>{hideStarters ? t("Mostrar sugerencias") : t("Lienzo limpio")}</span>
                   </button>
                 )}
               </div>
@@ -1030,7 +1094,7 @@ export function ChatView({
             className="absolute bottom-60 left-1/2 z-beam inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-raised/95 px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 backdrop-blur-sm transition-colors hover:bg-panel hover:text-white"
           >
             <ArrowDown size={12} />
-            <span>Bajar al final</span>
+            <span>{t("Bajar al final")}</span>
           </motion.button>
         )}
       </AnimatePresence>

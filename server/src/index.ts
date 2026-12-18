@@ -13,6 +13,7 @@ const { app } = buildApp({
   port: config.port,
   webPort: config.webPort,
   webDist: config.webDist,
+  apiToken: config.apiToken,
   logger: true,
 });
 
@@ -37,7 +38,7 @@ try {
   await app.listen({ host: config.host, port: config.port });
   app.log.info(`PlvsVltra API en http://${config.host}:${config.port}`);
   // Healthcheck inicial: deja en el log qué binarios están disponibles.
-  const health = await app.inject({ method: "GET", url: "/api/health?refresh=1", headers: { host: `127.0.0.1:${config.port}` } });
+  const health = await app.inject({ method: "GET", url: "/api/health?refresh=1", headers: { host: `127.0.0.1:${config.port}`, "x-plvsvltra-token": config.apiToken ?? "" } });
   const report = health.json() as { claude: { found: boolean }; agy: { found: boolean }; ollama: { running: boolean } };
   app.log.info(
     `healthcheck: claude=${report.claude.found ? "ok" : "no"} agy=${report.agy.found ? "ok" : "no"} ollama=${report.ollama.running ? "ok" : "no"}`,

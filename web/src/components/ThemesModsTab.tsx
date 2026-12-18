@@ -214,7 +214,7 @@ export function ThemesModsTab({
               className="btn btn-outline !px-2.5 !py-1 text-[11px]"
             >
               <Upload size={11.5} />
-              <span>Importar JSON</span>
+              <span>{t("Importar JSON")}</span>
             </button>
             <button
               type="button"
@@ -222,7 +222,7 @@ export function ThemesModsTab({
               className="btn btn-outline !px-2.5 !py-1 text-[11px]"
             >
               <Download size={11.5} />
-              <span>Exportar JSON</span>
+              <span>{t("Exportar JSON")}</span>
             </button>
             <button
               type="button"

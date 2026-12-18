@@ -1,6 +1,6 @@
 import { setLang, t } from "./lib/i18n";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { AlertCircle, GitBranch, PanelRight, X } from "lucide-react";
+import { AlertCircle, GitBranch, PanelRight, ShieldAlert, X } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { ChatView } from "./components/Chat";
@@ -104,6 +104,18 @@ export default function App() {
       return !v;
     });
   }, []);
+  // Ventana estrecha (en px de UI, sin el zoom): el panel de contexto flota encima en vez de aplastar el chat.
+  const [overlayPanel, setOverlayPanel] = useState(false);
+  useEffect(() => {
+    const update = () => {
+      const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ui-zoom")) || 1;
+      setOverlayPanel(document.documentElement.clientWidth / zoom < 1280);
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  const [addRequest, setAddRequest] = useState(0);
   const [confirmReq, setConfirmReq] = useState<(ConfirmRequest & { resolve: (v: boolean) => void }) | null>(null);
   const ask = useCallback(
     (req: ConfirmRequest) => new Promise<boolean>((resolve) => setConfirmReq({ ...req, resolve })),
@@ -468,7 +480,7 @@ export default function App() {
 
   return (
     <MotionConfig key={uiLang} reducedMotion={settings?.forceAnimations === false ? "user" : "never"}>
-      <div className="flex h-full bg-bg text-zinc-200">
+      <div className="relative flex h-full overflow-hidden bg-bg text-zinc-200">
       <Sidebar
         projects={projects}
         selectedProjectId={projectId}
@@ -501,6 +513,7 @@ export default function App() {
         activeThemeName={activeThemeName}
         collapsed={sidebarCollapsed}
         onToggleCollapsed={toggleSidebar}
+        addRequest={addRequest}
       />
 
       <main className="relative flex min-w-0 flex-1 flex-col bg-bg">
@@ -517,7 +530,7 @@ export default function App() {
                 {thread && (
                   <>
                     <span className="text-zinc-700">/</span>
-                    <span className="truncate font-medium text-zinc-100">{thread.title}</span>
+                    <span className="min-w-[5rem] truncate font-medium text-zinc-100" title={thread.title}>{thread.title}</span>
                   </>
                 )}
                 {thread?.isolation === "worktree" && (
@@ -533,7 +546,7 @@ export default function App() {
 
             {activePath && (
               <span
-                className="hidden truncate pl-2 font-mono text-[11px] text-zinc-600 lg:inline"
+                className="hidden truncate pl-2 font-mono text-[11px] text-zinc-600 2xl:inline"
                 title={activePath}
               >
                 {activePath}
@@ -549,6 +562,21 @@ export default function App() {
               onOpenChange={setUsageOpen}
               onRefresh={() => void refreshUsage()}
             />
+
+            {settings?.permissionPolicy === "auto" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsInitialTab("general");
+                  setSettingsOpen(true);
+                }}
+                title={t("Los agentes ejecutan todo sin pedir permiso. Pulsa para cambiarlo en Ajustes.")}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-red-400/35 bg-red-500/10 px-2.5 py-1 text-[12px] font-medium text-red-200 transition-colors hover:bg-red-500/20"
+              >
+                <ShieldAlert size={13.5} />
+                <span>{t("Auto-aprobar")}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -579,6 +607,12 @@ export default function App() {
           live={live}
           loading={loadingMessages}
           hasProject={project !== null}
+          projects={projects}
+          onSelectProject={setProjectId}
+          onAddFolder={() => {
+            if (sidebarCollapsed) toggleSidebar();
+            setAddRequest((n) => n + 1);
+          }}
           projectName={project?.name}
           health={health}
           userProfile={settings?.userProfile ?? "fullstack"}
@@ -614,17 +648,22 @@ export default function App() {
 
       <AnimatePresence initial={false}>
         {panelOpen && (
-          <ContextPanel
-            summary={summary}
-            state={bridgeState}
-            git={git}
-            loading={sideLoading}
-            onRefresh={() => void refreshSide()}
-            onSaveSummary={saveSummary}
-            onClose={() => setPanelOpen(false)}
-            disabled={!project}
-            worktreeBranch={thread?.isolation === "worktree" ? thread.worktree_branch : null}
-          />
+          <div
+            key="context-panel"
+            className={overlayPanel ? "absolute bottom-0 right-0 top-12 z-30 shadow-[-24px_0_48px_rgba(0,0,0,0.45)]" : "contents"}
+          >
+            <ContextPanel
+              summary={summary}
+              state={bridgeState}
+              git={git}
+              loading={sideLoading}
+              onRefresh={() => void refreshSide()}
+              onSaveSummary={saveSummary}
+              onClose={() => setPanelOpen(false)}
+              disabled={!project}
+              worktreeBranch={thread?.isolation === "worktree" ? thread.worktree_branch : null}
+            />
+          </div>
         )}
       </AnimatePresence>
 
@@ -657,6 +696,7 @@ export default function App() {
               initialTab={settingsInitialTab}
               onClose={() => setSettingsOpen(false)}
               onSaved={setSettings}
+              onConfirm={ask}
               onRefreshHealth={() => void refreshHealth()}
               onReopenOnboarding={() => setForceOnboarding(true)}
             />

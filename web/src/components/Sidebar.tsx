@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { timeAgo, type RouterStatus } from "../lib/agents";
 import type { Health, Isolation, Project, Thread } from "../types";
@@ -53,12 +53,12 @@ function StatusDots({
     {
       name: "claude",
       tone: health ? (health.claude.found ? "ok" : "bad") : null,
-      short: health ? (health.claude.found ? (health.claude.version ?? "disponible") : "no encontrado") : "comprobando…",
+      short: health ? (health.claude.found ? (health.claude.version ?? t("disponible")) : t("no encontrado")) : t("comprobando…"),
       tip: health
         ? health.claude.found
           ? `claude ${health.claude.version ?? ""}`.trim()
           : t("claude no está en el PATH")
-        : "claude: comprobando…",
+        : t("claude: comprobando…"),
     },
     {
       name: "agy",
@@ -220,6 +220,7 @@ export function Sidebar({
   activeThemeName,
   collapsed,
   onToggleCollapsed,
+  addRequest = 0,
 }: {
   projects: Project[];
   selectedProjectId: string | null;
@@ -244,8 +245,13 @@ export function Sidebar({
   activeThemeName?: string;
   collapsed: boolean;
   onToggleCollapsed: () => void;
+  /** Cada incremento abre el formulario de vincular carpeta (lo pide la pantalla de inicio). */
+  addRequest?: number;
 }) {
   const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    if (addRequest > 0) setAdding(true);
+  }, [addRequest]);
   const [path, setPath] = useState("");
   const [worktree, setWorktree] = useState(false);
   const [hoveredRow, setHoveredRow] = useState<string | null>(null);
