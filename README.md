@@ -1,10 +1,18 @@
 <div align="center">
 
-# ✦ PlvsVltra ✦
+# plvsvltra
 
-### Local orchestrator for `claude` and `agy`, with a smart router and shared memory per project
+### no more reexplaining. one local orchestrator for claude code and gemini.
 
-*One place to talk to Claude Code and Google Antigravity, without either losing the thread between sessions.*
+**no api keys. it runs the official `claude` and `agy` clis with the
+subscriptions you already pay for** — a router picks the engine per prompt,
+and both share the same per-project memory, so neither loses the thread
+when you switch.
+
+[⬇ download the latest release](https://github.com/ballestitaa/plvsvltra/releases/latest) ·
+[getting started](#-getting-started) · [security](#️-security)   
+
+https://github.com/user-attachments/assets/3f0b4ee8-6598-4957-a0f0-1f51b2fa6eb0
 
 ![Node](https://img.shields.io/badge/Node-%E2%89%A5%2020.11-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
