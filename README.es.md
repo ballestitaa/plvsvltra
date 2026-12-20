@@ -1,10 +1,17 @@
 <div align="center">
 
-# ✦ PlvsVltra ✦
+# plvsvltra
 
-### Orquestador local de `claude` y `agy`, con router inteligente y memoria compartida por proyecto
+### deja de reexplicar. un orquestador local para claude code y gemini.
 
-*Un solo sitio para hablar con Claude Code y Google Antigravity, sin que pierdan el hilo entre sesiones.*
+**sin api keys. ejecuta los clis oficiales `claude` y `agy` con las
+suscripciones que ya pagas** — un router elige el motor por prompt y
+ambos comparten la misma memoria por proyecto, así ninguno pierde el
+hilo cuando cambias.
+
+[⬇ descarga la última release](https://github.com/ballestitaa/plvsvltra/releases/latest)
+
+https://github.com/user-attachments/assets/3f0b4ee8-6598-4957-a0f0-1f51b2fa6eb0
 
 ![Node](https://img.shields.io/badge/Node-%E2%89%A5%2020.11-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
